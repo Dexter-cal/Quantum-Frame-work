@@ -71,6 +71,14 @@ can verify every claim yourself.
 > timeout surfaces). qai now covers the full OAuth flow — auth URL →
 > callback catch → token exchange → refresh — with zero third-party OAuth
 > libraries. 5 items below remain the genuine "not yet implemented" list.
+>
+> **v1.8.11 update (2026-11-27):** Focus-list item 8 (unsupervised scoring
+> in `compare_techniques` / `auto_train`) is resolved — both runners now
+> score clusterings through ONE canonical numpy scorer
+> (`qai.auto_ml.unsupervised_score()`: silhouette with exact sklearn
+> parity, Davies–Bouldin fallback, honest 0.0 for single-cluster), with
+> the metric name recorded in `TechniqueResult.metric`. 4 items below
+> remain the genuine "not yet implemented" list.
 
 ---
 
@@ -177,14 +185,24 @@ can verify every claim yourself.
   message. Enforced by `tests/test_oauth_callback.py` (12 tests, a real
   urllib client against a real bound socket — no mocks).
 
-### 8. Unsupervised scoring in `qai.compare_techniques` / `auto_train`
-- **Gap**: for unsupervised techniques (no `y`), the comparison runner sets
-  `accuracy = 0.0` as a placeholder instead of a real score.
-- **To build**: use silhouette score / inertia / Davies–Bouldin (all
-  computable with numpy) so unsupervised technique comparison ranks
-  meaningfully, and record the metric name in `TechniqueResult`.
-- **Evidence**: `qai/auto_ml.py` — `compare_techniques()` unsupervised branch,
-  `accuracy = 0.0  # placeholder`.
+### 8. ~~Unsupervised scoring in `qai.compare_techniques` / `auto_train`~~ — FIXED in v1.8.11
+- **Resolved**: `qai.auto_ml.unsupervised_score()` is now the ONE canonical
+  clustering scorer (numpy-only) behind both runners' `y=None` paths — no
+  more `accuracy = 0.0  # placeholder`. It picks the most informative
+  well-defined metric and records its name in `TechniqueResult.metric`:
+  silhouette (range [-1, 1], verified against
+  `sklearn.metrics.silhouette_score` to 6 decimals), `1/(1+davies_bouldin)`
+  when every point is its own cluster, honest 0.0 + `none (single cluster)`
+  when everything got one label. Noise labels (DBSCAN -1) are their own
+  cluster; inputs above 1000 samples are deterministically subsampled;
+  zero-denominator guarded. Because clustering metrics are intrinsic, both
+  runners score labels over the FULL dataset (the sequential split can
+  contain only one cluster). Supervised paths now record their metric names
+  too (`accuracy`, `1 - mean_abs_error/std`), and `AutoMLResult.summary()`
+  names the score column after the metric actually used. Side effect fixed:
+  `auto_train` unsupervised runs now really select a best model.
+  Enforced by `tests/test_unsupervised_scoring.py` (14 tests, incl. a
+  monkeypatch spy proving both runners delegate to the one engine).
 
 ### 9. Agent planner argument extraction — `qai.advanced`
 - **Gap**: the tool-using agent's `_extract_args()` is keyword/regex

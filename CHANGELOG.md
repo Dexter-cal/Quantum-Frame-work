@@ -5,6 +5,58 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.11 (2026-11-27) — "Real Unsupervised Scores"
+
+Focus-list item 8 resolved. Unsupervised technique comparison was a
+lie by omission: `compare_techniques(..., y=None)` set
+`accuracy = 0.0  # placeholder` and `auto_train(..., y=None)` set
+`score = 0.0`, so every clustering "compared" as a flat tie of zeros and
+`auto_train` never even picked a best model. Both now score clusterings
+with real numpy metrics through ONE canonical scorer.
+
+### Added — `qai.auto_ml.unsupervised_score()`
+- The single canonical clustering scorer (numpy-only, no sklearn
+  dependency at runtime) behind both runners, also directly callable.
+- **Metric selection, recorded in `TechniqueResult.metric`**:
+  - `silhouette` — the standard choice, range [-1, 1], higher = better
+    separated; used whenever 2 <= n_clusters <= n_samples - 1. Singleton
+    clusters get s(i) = 0 (sklearn's convention); parity with
+    `sklearn.metrics.silhouette_score` verified to 6 decimal places.
+  - `1/(1+davies_bouldin)` — fallback when every point is its own cluster
+    (silhouette undefined there); inverted so higher is always better.
+  - `none (single cluster)` — everything got one label; returns 0.0
+    instead of pretending there is something to rank.
+- Noise labels (DBSCAN's -1) are treated as their own cluster.
+- O(n^2) pairwise distances computed via the |a|^2+|b|^2-2ab identity;
+  inputs above `max_samples=1000` are deterministically subsampled with
+  an even stride (same score on every call).
+- Zero-denominator guards for identical points.
+
+### Fixed — the runners
+- `compare_techniques(..., y=None)` and `auto_train(..., y=None)` now
+  predict labels over the FULL dataset and score them with the canonical
+  engine. (Clustering metrics are intrinsic: the old sequential
+  train/test split can contain only one cluster, making holdout scoring
+  meaningless for clusterings.)
+- `TechniqueResult` gained a `metric` field recording which metric
+  produced the score — supervised paths now record `"accuracy"` and
+  `"1 - mean_abs_error/std"` too; failed runs stay None.
+- `AutoMLResult.summary()` names the score column after the metric the
+  run actually used (`Silhouette`, not a dishonest `Accuracy`) whenever
+  all results agree on one metric.
+- `auto_train` unsupervised runs now actually select a best model (the
+  flat 0.0 scores meant `best_model` stayed None).
+- Module docstring no longer claims an `AutoML` class that lives in
+  `qai.automl`, a different module.
+
+### Tests
+- New `tests/test_unsupervised_scoring.py` (14 tests): sklearn parity at
+  6 decimals, separated-vs-shuffled ranking, every metric-selection
+  branch, noise labels, 1-D input, deterministic subsampling, zero-
+  denominator guard, runner wiring end-to-end, and a monkeypatch spy
+  proving BOTH runners call the one canonical scorer.
+
+
 ## v1.8.10 (2026-11-27) — "One OAuth Loop"
 
 Focus-list item 7 resolved, same pattern as v1.8.5–v1.8.9. The OAuth
