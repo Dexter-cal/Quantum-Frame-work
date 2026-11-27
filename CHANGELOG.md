@@ -5,6 +5,58 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.10 (2026-11-27) — "One OAuth Loop"
+
+Focus-list item 7 resolved, same pattern as v1.8.5–v1.8.9. The OAuth
+authorization-code flow had a hole in the middle: `get_auth_url()` built
+the URL and `exchange_code()` traded the code for tokens, but catching
+the redirect was left entirely to the user ("This is a *stub* — you must
+run a local HTTP server to receive the callback"). That catcher is now
+built in, so the full loop — auth URL → callback catch → token exchange
+→ refresh — works with zero third-party OAuth libraries.
+
+### Added — `OAuthConnector.listen_for_code()`
+- A short-lived localhost HTTP listener (stdlib `http.server`, one
+  background thread) that binds, waits for the provider's redirect, replies
+  to the browser with an honest status page, shuts the socket down, and
+  returns the authorization code for `exchange_code()`.
+- **Port derivation**: defaults to the port embedded in `redirect_uri`
+  (`http://localhost:8080/callback` → listens on 8080). A redirect_uri
+  without a port raises a [WHAT]/[WHY]/[FIX] ValueError instead of
+  silently listening somewhere useless.
+- **CSRF check**: pass `expected_state=` (the same state you gave
+  `get_auth_url(state=...)`). A callback carrying a different `state` is
+  rejected with a ValueError before any code is returned — the classic
+  CSRF signal on an OAuth callback.
+- **OAuth error redirects** (`?error=access_denied&...`) raise a
+  RuntimeError carrying the provider's error and description instead of
+  pretending nothing happened.
+- **Noise immunity**: requests without `code`/`error` (favicon.ico, port
+  scans, health checks) get a 404 and the listener keeps waiting for the
+  real callback.
+- **Security defaults**: binds `127.0.0.1` only, never 0.0.0.0 — the
+  authorization code must not be exposed to the network. The socket is
+  always shut down (success, provider error, or timeout).
+- Timeout without a callback raises TimeoutError, with the listener
+  address and the likely causes in the [WHAT]/[WHY]/[FIX] message.
+
+### Tests
+- New `tests/test_oauth_callback.py` (12 tests): a real urllib client
+  against a real bound socket — happy path, state accepted / mismatch
+  rejected, provider-error redirect, timeout, missing-port derivation,
+  port derived from redirect_uri, noise-then-callback, bind conflict,
+  loopback-only default, port released after shutdown, full-flow shape.
+  No mocks.
+- The 79 tests in `tests/test_security_network.py` still pass unchanged.
+
+### Docs
+- Module and class docstrings no longer call the connector a "stub" and
+  now show the complete loop. USER_MANUAL OAuth example updated to step
+  through `listen_for_code`. README, UNBUILT_FEATURES (item 7 struck),
+  MODULE_REGISTRY synced.
+- Fixed a stale `__version_info__` left at (1, 8, 8) by v1.8.9.
+
+
 ## v1.8.9 (2026-11-27) — "One GGUF Surface"
 
 Focus-list item 5 resolved, same consolidation pattern as v1.8.5–v1.8.8:

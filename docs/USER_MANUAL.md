@@ -2570,9 +2570,14 @@ g = qai.oauth.connect(
 auth_url = g.get_auth_url(state="random-state")
 print(auth_url)
 
-# 3. User visits auth_url, gets redirected back with ?code=...
+# 3. Catch the redirect: qai runs a short-lived localhost listener for you
+#    (binds the redirect_uri port, waits for ?code=..., then shuts down).
+#    expected_state must be the same state you passed to get_auth_url --
+#    a mismatched state (CSRF) raises ValueError.
+code = g.listen_for_code(port=8080, expected_state="random-state")
+
 # 4. Exchange code for access token
-token = g.exchange_code(code_from_callback)
+token = g.exchange_code(code)
 print(token["access_token"])
 
 # 5. Use token with qai.api

@@ -1,8 +1,9 @@
 """
 qai.network -- Networking module (spec Section 88).
 
-HTTP/WebSocket client utilities + OAuth connector stubs + task orchestration.
-Inspired by the spec's `qai.api`, `qai.websocket`, `qai.oauth`, `qai.orchestrate`.
+HTTP/WebSocket client utilities + OAuth connector (with a built-in callback
+receiver) + task orchestration. Inspired by the spec's `qai.api`,
+`qai.websocket`, `qai.oauth`, `qai.orchestrate`.
 
     from qai.network import (
         api, WebSocketClient, oauth, orchestrate, CircuitBreaker,
@@ -19,10 +20,13 @@ Inspired by the spec's `qai.api`, `qai.websocket`, `qai.oauth`, `qai.orchestrate
     ws.send("hello")
     msg = ws.recv(timeout=5)
 
-    # 3. OAuth connector stubs (Google, Slack, Salesforce, GitHub)
+    # 3. OAuth connector (Google, Slack, Salesforce, GitHub) -- full
+    #    authorization-code loop, callback catch included
     g = oauth.connect("google", client_id="...", client_secret="...",
                       redirect_uri="http://localhost:8080/callback")
-    auth_url = g.get_auth_url()
+    auth_url = g.get_auth_url(state="random-state")
+    # send the user to auth_url; when they come back, catch the redirect:
+    code = g.listen_for_code(port=8080, expected_state="random-state")
     token = g.exchange_code(code)
 
     # 4. Orchestrate parallel/sequential task execution
@@ -41,6 +45,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import http.server
 import json
 import os
 import random
@@ -430,7 +435,7 @@ except Exception as e:
 
 
 # =====================================================================
-# 3. OAuth connector stubs
+# 3. OAuth connector (full authorization-code loop)
 # =====================================================================
 # OAuth endpoints for common providers (as of 2026)
 _OAUTH_PROVIDERS = {
@@ -465,14 +470,17 @@ _OAUTH_PROVIDERS = {
 class OAuthConnector:
     """OAuth 2.0 authorization-code flow connector.
 
-    This is a *stub* — it generates the correct auth URLs and token-exchange
-    requests, but you must run a local HTTP server to receive the callback.
-    For a complete solution, use `authlib` or `requests-oauthlib`.
+    Generates the correct auth URLs, catches the provider redirect with a
+    built-in short-lived localhost listener (`listen_for_code`), and
+    exchanges codes / refreshes tokens.
 
     Basic flow:
-        connector = oauth.connect("google", client_id=..., client_secret=...)
+        connector = oauth.connect("google", client_id=..., client_secret=...,
+                                  redirect_uri="http://localhost:8080/callback")
         auth_url = connector.get_auth_url(state="random-state")
-        # redirect user to auth_url, they get redirected back with ?code=...
+        # redirect user to auth_url; the redirect back to redirect_uri is
+        # caught for you:
+        code = connector.listen_for_code(port=8080, expected_state="random-state")
         token = connector.exchange_code(code)
         # now use token.access_token with qai.network.api
     """
@@ -535,6 +543,164 @@ class OAuthConnector:
         }
         resp = api.post(self._config["token_url"], data=data)
         return resp.json() if resp.status == 200 else {"error": resp.text}
+
+    def listen_for_code(
+        self,
+        port: Optional[int] = None,
+        timeout: float = 300.0,
+        expected_state: Optional[str] = None,
+        host: str = "127.0.0.1",
+    ) -> str:
+        """Catch the OAuth redirect with a short-lived localhost listener and
+        return the authorization code.
+
+        Completes the loop started by `get_auth_url()`: bind a stdlib
+        `http.server` on `host:port`, block until the provider's redirect
+        (the request that carries `?code=...`) hits the callback, reply to
+        the browser, shut the listener down, and return the code for
+        `exchange_code()`.
+
+        Args:
+            port: TCP port to bind. Defaults to the port embedded in
+                `self.redirect_uri`; a redirect_uri without a port is an
+                error, because then there is nothing to derive the listen
+                port from.
+            timeout: Seconds to wait for the callback before raising.
+            expected_state: If you issued a `state` in `get_auth_url()`,
+                pass the same value here. A callback whose `state` differs
+                is rejected (classic CSRF signal) with a ValueError.
+            host: Interface to bind. Defaults to loopback only — the
+                redirect targets localhost, and binding 0.0.0.0 would
+                expose the authorization code to the network.
+
+        Returns:
+            The `code` query parameter of the first callback request that
+            carries one.
+
+        Raises:
+            ValueError: no port could be derived, or the callback `state`
+                does not match `expected_state`.
+            RuntimeError: the provider redirected with an OAuth `error`
+                (e.g. the user denied consent), or the port is already in
+                use.
+            TimeoutError: no callback arrived within `timeout` seconds.
+        """
+        if port is None:
+            port = urllib.parse.urlparse(self.redirect_uri).port
+            if port is None:
+                raise ValueError(
+                    "[WHAT] Cannot derive a listen port from redirect_uri "
+                    f"{self.redirect_uri!r}\n"
+                    "[WHY] The listener must bind the same port the provider "
+                    "redirects to, but redirect_uri has no port component\n"
+                    "[FIX] Pass port= explicitly (e.g. port=8080) or use a "
+                    "redirect_uri like 'http://localhost:8080/callback'"
+                )
+
+        # Shared state between the handler (server thread) and this thread.
+        # The handler only writes before setting `received`, so the Event
+        # gives us the happens-before edge needed to read it safely.
+        outcome: Dict[str, Any] = {"kind": "pending"}
+        received = threading.Event()
+
+        class _CallbackHandler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self) -> None:
+                query = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                if "error" in query:
+                    outcome["kind"] = "oauth_error"
+                    outcome["error"] = query["error"][0]
+                    outcome["error_description"] = query.get(
+                        "error_description", [""])[0]
+                    self._respond(400, "Authorization failed",
+                                  "The provider redirected with an error; "
+                                  "you can close this window.")
+                    received.set()
+                    return
+                if "code" not in query:
+                    # Not the callback (favicon.ico, port scanners, health
+                    # checks): ignore it and keep listening.
+                    self._respond(404, "Not the callback",
+                                  "This endpoint expects the OAuth redirect.")
+                    return
+                state = query.get("state", [None])[0]
+                if expected_state is not None and state != expected_state:
+                    outcome["kind"] = "state_mismatch"
+                    outcome["state"] = state
+                    self._respond(400, "State mismatch",
+                                  "The state parameter did not match; "
+                                  "start a new authorization flow.")
+                    received.set()
+                    return
+                outcome["kind"] = "code"
+                outcome["code"] = query["code"][0]
+                outcome["state"] = state
+                self._respond(200, "Authorization received",
+                              "The code was captured; you can close this "
+                              "window and return to the application.")
+                received.set()
+
+            def _respond(self, status: int, title: str, detail: str) -> None:
+                body = (
+                    "<!doctype html><html><head><title>"
+                    f"{title} - qai OAuth callback</title></head><body>"
+                    f"<h1>{title}</h1><p>{detail}</p></body></html>"
+                ).encode("utf-8")
+                self.send_response(status)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args: Any) -> None:
+                pass  # keep the caller's console clean
+
+        try:
+            server = http.server.HTTPServer((host, port), _CallbackHandler)
+        except OSError as e:
+            raise RuntimeError(
+                f"[WHAT] Could not bind the OAuth callback listener on "
+                f"{host}:{port}\n"
+                f"[WHY] {e}\n"
+                "[FIX] Pass a free port=, or stop whatever is already "
+                "listening on this port"
+            ) from e
+
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            if not received.wait(timeout=timeout):
+                raise TimeoutError(
+                    f"[WHAT] No OAuth callback arrived within {timeout}s\n"
+                    "[WHY] Nobody completed the authorization at the "
+                    f"redirect_uri (did the user visit get_auth_url(), with "
+                    f"redirect_uri pointing at {host}:{port}?)\n"
+                    "[FIX] Increase timeout, complete the consent screen, or "
+                    "check that the redirect_uri registered with the provider "
+                    "matches this listener"
+                )
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join(timeout=5)
+
+        if outcome["kind"] == "oauth_error":
+            raise RuntimeError(
+                f"[WHAT] OAuth provider redirected with an error: "
+                f"{outcome['error']!r}\n"
+                f"[WHY] {outcome['error_description'] or 'The provider refused the authorization'}\n"
+                "[FIX] Re-run get_auth_url() and complete the consent screen "
+                "(or fix whatever the error description points at)"
+            )
+        if outcome["kind"] == "state_mismatch":
+            raise ValueError(
+                "[WHAT] Callback state does not match expected_state\n"
+                "[WHY] This is the classic CSRF signal on an OAuth callback "
+                f"(callback carried state={outcome.get('state')!r}, expected "
+                f"{expected_state!r})\n"
+                "[FIX] Pass the same state you gave get_auth_url(state=...), "
+                "or restart the flow with a fresh state"
+            )
+        return outcome["code"]
 
 
 class _OAuthNamespace:

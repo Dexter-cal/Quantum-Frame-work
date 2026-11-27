@@ -63,6 +63,14 @@ can verify every claim yourself.
 > read; it and `qai.load_gguf` now delegate to the canonical pair too.
 > Its counterfeit twin `save_exl2` refuses to fake it (new item 11). 6
 > items below remain the genuine "not yet implemented" list.
+>
+> **v1.8.10 update (2026-11-27):** Focus-list item 7 (OAuth callback
+> receiver) is resolved — `OAuthConnector.listen_for_code()` completes the
+> authorization-code loop with a built-in short-lived localhost listener
+> (stdlib `http.server`, loopback-only, CSRF state check, OAuth-error and
+> timeout surfaces). qai now covers the full OAuth flow — auth URL →
+> callback catch → token exchange → refresh — with zero third-party OAuth
+> libraries. 5 items below remain the genuine "not yet implemented" list.
 
 ---
 
@@ -155,18 +163,19 @@ can verify every claim yourself.
 - **Evidence**: `qai/conversion.py` — final `raise NotImplementedError` in
   `import_model()`.
 
-### 7. OAuth callback receiver — `qai.network`
-- **Gap**: `OAuthConnector` builds correct authorize URLs and exchanges codes,
-  but you must host your own local HTTP server to catch the OAuth redirect
-  (`?code=...`) before calling `exchange_code()`.
-- **Works today**: the full code-exchange + refresh-token flow for Google,
-  GitHub, Slack, Salesforce, Microsoft; HMAC request signing; the `qai.api`
-  client.
-- **To build**: an opt-in `connector.listen_for_code(port=...)` helper that
-  runs a short-lived localhost HTTP listener and returns the auth code
-  (stdlib `http.server` is enough).
-- **Evidence**: `qai/network/__init__.py` — `OAuthConnector` docstring
-  ("you must run a local HTTP server to receive the callback").
+### 7. ~~OAuth callback receiver — `qai.network`~~ — FIXED in v1.8.10
+- **Resolved**: `OAuthConnector.listen_for_code()` now runs the short-lived
+  localhost HTTP listener itself (stdlib `http.server`, one background
+  thread, always shut down): binds loopback only by default, blocks until
+  the redirect arrives, and returns the `code` for `exchange_code()`.
+  Port defaults to the one embedded in `redirect_uri` (missing →
+  [WHAT]/[WHY]/[FIX] ValueError); `expected_state=` rejects mismatched
+  `state` (CSRF) with a ValueError; provider `error` redirects raise
+  RuntimeError with the provider's description; requests without
+  `code`/`error` (favicon, scanners) are ignored and the listener keeps
+  waiting; timeout raises TimeoutError with the listener address in the
+  message. Enforced by `tests/test_oauth_callback.py` (12 tests, a real
+  urllib client against a real bound socket — no mocks).
 
 ### 8. Unsupervised scoring in `qai.compare_techniques` / `auto_train`
 - **Gap**: for unsupervised techniques (no `y`), the comparison runner sets

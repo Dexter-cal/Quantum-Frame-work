@@ -200,7 +200,7 @@ re-exported on the single `import qai` face; import it directly, e.g.
 | Module | What it does | Import face |
 |---|---|---|
 | `qai.security/__init__` | qai.security -- Security module (spec Section 33). Real production AI systems need defense-in-depth: detect poisoned data, guard against ... | top-level |
-| `qai.network/__init__` | qai.network -- Networking module (spec Section 88). HTTP/WebSocket client utilities + OAuth connector stubs + task orchestration. Inspire... | top-level |
+| `qai.network/__init__` | qai.network -- Networking module (spec Section 88). HTTP/WebSocket client utilities + OAuth connector (full authorization-code loop incl. built-in callback receiver) + task orchestration. Inspire... | top-level |
 
 ## UI & visualization (6)
 
