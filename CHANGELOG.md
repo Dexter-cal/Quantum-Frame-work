@@ -5,6 +5,80 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.12 (2026-11-28) — "One Planner"
+
+Focus-list item 9 resolved. The tool-using agent's planner was an
+admitted stub: `AIAgent._extract_args()` sniffed parameters through the
+`__code__.co_varnames` string (which also matches local variables — a
+latent bug) and its comment said "a real planner would use an LLM here",
+while `_is_task_complete()` fired after 3+ tool calls no matter what the
+plan still needed. Both are now consolidated into ONE canonical planner,
+`qai.agent_planner.AgentPlanner`, behind one entry point:
+`next_action(task, tools, context, history, step)`.
+
+### Added — `qai.agent_planner.AgentPlanner`
+- The single planner implementation for qai tool-using agents, with two
+  paths behind the same entry point:
+  - **LLM-backed** (default when a model is passed): works with ANY qai
+    causal LM exposing `generate(prompt, ...) -> str` (Transformer,
+    Mamba, ...). The model reads the task, real tool signatures (via
+    `inspect.signature`, not `co_varnames`), the running context and the
+    execution history, and answers one JSON object — the tool to call
+    with its arguments, or `{"complete": true, "reason": ...}`.
+    Temperature defaults to 0.0 (greedy, deterministic planning).
+  - **Heuristic fallback** (default with no model, and automatic whenever
+    the model's answer is unusable): the deterministic pre-1.8.12 keyword
+    matcher, byte-for-byte behavior-preserved, so the agent never dies
+    because an LLM rambled. Every decision records `source`
+    ("llm" / "heuristic" / custom) and `rationale`; `last_fallback`
+    records exactly why a model answer was rejected.
+- Lenient parsing, strict validation: the answer is found by scanning
+  `{` positions backwards (qai `generate()` returns prompt + completion,
+  and models may fence their JSON), and anything that is a verbatim echo
+  of a prompt template (`<placeholder>` strings), names an unknown tool,
+  or passes non-dict args is rejected and falls back — a parroted
+  `{"complete": true}` example can never fake a completion verdict.
+- Planner injection: `AIAgent(planner=...)` accepts any object exposing
+  `next_action(...)`; `AIAgent(model=..., tokenizer=...)` builds one
+  `AgentPlanner`; passing nothing gives the offline heuristic planner.
+- One planner object can be shared by several agents.
+
+### Changed — `qai.advanced.AIAgent`
+- `AIAgent` no longer owns planning code: `_plan()` delegates every
+  decision to the planner; `_extract_args()` is a backward-compat
+  delegate to `AgentPlanner._heuristic_args`. The old `co_varnames`
+  parameter sniffing is gone (real signatures via `inspect.signature`).
+- Completion is now the planner's own verdict when an LLM plans: the
+  model answers `{"complete": true}` when nothing is left to do. The
+  count-based 3+ rule survives ONLY in heuristic mode (where the
+  heuristic planner never issues completion verdicts), so an LLM plan
+  that needs 7 calls is no longer silently truncated at 3. A model that
+  always wants another call is still bounded by `max_steps`.
+- Each decision's source, rationale and fallback reason land in the
+  thinking log — LLM vs heuristic planning is always auditable.
+- `repr` shows the planner mode (`planner=heuristic` / `planner=llm`).
+- `re` import dropped from `qai.advanced` (the regex lives in the
+  planner now).
+
+### Tests
+- New `tests/test_agent_planner.py` (34 tests): heuristic parity with the
+  pre-1.8.12 behavior (expression/query extraction, empty args, builtins
+  without signatures, insertion-order tie-break, next_tool chain,
+  write-chain, exhaustion), LLM-path behavior against ScriptedLM (a
+  stand-in reproducing the exact qai causal-LM contract
+  `generate(prompt, **kw) -> prompt + completion`): happy path,
+  completion verdict, prompt-echo + code-fence parsing, prompt contents,
+  generate kwargs, unknown tool / non-dict args / garbage / raising
+  models all falling back, template echoes rejected, plus AIAgent
+  integration (end-to-end LLM-planned run, fallback audit trail,
+  planner-owned completion at 2 steps, no silent 3-call cut-off in LLM
+  mode, preserved 3-call rule in heuristic mode, custom planner objects,
+  [WHAT]/[WHY]/[FIX] rejection of bad planners) and source-level
+  single-implementation checks.
+- Full-suite discover failure set byte-identical to the clean v1.8.11
+  tree (109 pre-existing sandbox failures, zero regressions).
+
+
 ## v1.8.11 (2026-11-27) — "Real Unsupervised Scores"
 
 Focus-list item 8 resolved. Unsupervised technique comparison was a

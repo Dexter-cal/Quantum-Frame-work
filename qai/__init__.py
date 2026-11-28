@@ -16,8 +16,8 @@ quantum circuit simulation, qai.data, qai.runtime, vision, audio, nlp, graph, ti
 from __future__ import annotations
 
 # Formal version
-__version__ = "1.8.11"
-__version_info__ = (1, 8, 11)
+__version__ = "1.8.12"
+__version_info__ = (1, 8, 12)
 
 from .core import build, Model, logic, LogicError, CompatibilityError, InputValidationError
 from .core.logic import save_logic_source, load_logic_source
@@ -554,6 +554,7 @@ from .network import (
 )
 from . import advanced
 from .advanced import RAGPipeline, KnowledgeDistiller, AIAgent
+from .agent_planner import AgentPlanner
 from . import production
 from .production import (
     MultiRoleSelfPlay, Role,
@@ -1210,4 +1211,4 @@ __all__ = [
     "BenchmarkSuite", "SuiteReport", "Leaderboard", "list_benchmarks",
     "benchmark_info",
 ]
-__version__ = "1.8.11"
+__version__ = "1.8.12"

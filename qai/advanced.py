@@ -12,9 +12,11 @@ Each is independently usable but they compose: an Agent can use RAG to answer
 questions, and the whole system can be distilled into a smaller model.
 """
 from __future__ import annotations
-import time, json, re
+import time, json
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 import numpy as np
+
+from .agent_planner import AgentPlanner
 
 # Lazy imports for torch
 try:
@@ -254,9 +256,16 @@ class AIAgent:
     An agent receives a task, plans steps, executes tools, observes results,
     and iterates until the task is complete or max steps is reached.
 
+    Planning is delegated to qai.agent_planner.AgentPlanner — the ONE
+    planner implementation in qai (since v1.8.12). It is LLM-backed when
+    you pass model=/tokenizer= (any qai causal LM exposing generate()),
+    and falls back to the deterministic keyword heuristic when no model
+    is given or the model's answer is unusable (source + rationale are
+    recorded per decision in the thinking log).
+
     Creative additions:
       - Step-by-step reasoning log (visible "thinking")
-      - Tool selection via simple priority scoring
+      - Tool selection + argument extraction via one planner (LLM or heuristic)
       - Error recovery (retry failed tools)
       - Task completion detection (the agent decides when it's done)
       - Full execution audit log
@@ -269,6 +278,9 @@ class AIAgent:
             max_steps=10,
         )
         result = agent.run("Calculate 15% tip on $47.50 and write the result to /tmp/tip.txt")
+
+        # LLM-backed planning (any qai causal LM):
+        agent = qai.AIAgent(tools={...}, model=my_transformer, tokenizer=my_tok)
     """
     def __init__(
         self,
@@ -278,6 +290,9 @@ class AIAgent:
         retry_failed: bool = True,
         max_retries: int = 2,
         verbose: bool = False,
+        model: Any = None,
+        tokenizer: Any = None,
+        planner: Any = None,
     ):
         """
         Args:
@@ -289,6 +304,14 @@ class AIAgent:
             retry_failed: If True, retry a failed tool call up to max_retries.
             max_retries: Max retries per step.
             verbose: Print step-by-step reasoning.
+            model: Optional qai language model for LLM-backed planning
+                (anything exposing generate(prompt, ...) -> str). When None,
+                the deterministic keyword heuristic plans instead.
+            tokenizer: Tokenizer passed to the model's generate() calls.
+            planner: Optional pre-built AgentPlanner (or any object exposing
+                next_action(task, tools, context, history, step)). Overrides
+                model=/tokenizer=. When None, one AgentPlanner is built from
+                model=/tokenizer= (heuristic-only when both are None).
         """
         self.name = name
         self.tools = tools or {}
@@ -296,6 +319,18 @@ class AIAgent:
         self.retry_failed = retry_failed
         self.max_retries = max_retries
         self.verbose = verbose
+        if planner is not None:
+            if not hasattr(planner, "next_action"):
+                raise TypeError(
+                    "[WHAT] planner does not expose next_action()\n"
+                    "[WHY] AIAgent delegates every planning decision to ONE planner\n"
+                    "[FIX] Pass a qai.agent_planner.AgentPlanner (or an object with "
+                    "next_action(task, tools, context, history, step)), or omit "
+                    "planner= and use model=/tokenizer= instead"
+                )
+            self._planner = planner
+        else:
+            self._planner = AgentPlanner(model=model, tokenizer=tokenizer)
         self._execution_log: List[Dict] = []
         self._thinking: List[str] = []
 
@@ -414,68 +449,61 @@ class AIAgent:
         }
 
     def _plan(self, task: str, context: Dict, step: int) -> Optional[Dict]:
-        """Simple planning: match task keywords to tool names.
+        """Delegate the planning decision to the ONE planner.
 
-        This is a lightweight planner — for production, replace with an LLM
-        that reads the task + context and decides which tool to call.
+        Maps the planner's decision dict onto the loop's expectations:
+        a tool call stays {"tool", "args"}; a completion verdict becomes
+        None (the loop treats that as done). Every decision's source and
+        rationale land in the thinking log, so LLM vs heuristic planning
+        is always auditable.
         """
-        task_lower = task.lower()
+        decision = self._planner.next_action(
+            task,
+            tools=self.tools,
+            context=context,
+            history=list(self._execution_log),
+            step=step,
+        )
+        source = decision.get("source", "unknown")
 
-        # If this is the first step, try to match task to tool
-        if step == 0:
-            # Keyword matching
-            tool_scores = {}
-            for name in self.tools:
-                score = 0
-                # Check if tool name appears in task
-                if name in task_lower:
-                    score += 10
-                # Check tool name keywords
-                for kw in name.split("_"):
-                    if kw in task_lower:
-                        score += 5
-                tool_scores[name] = score
+        # Audit: when a model is attached but the heuristic answered,
+        # record why (AgentPlanner.last_fallback explains the rejection).
+        fallback_note = getattr(self._planner, "last_fallback", None)
+        if source == "heuristic" and fallback_note:
+            self._log_think(
+                f"Planner: LLM output unusable ({fallback_note}) — heuristic fallback"
+            )
 
-            best_tool = max(tool_scores, key=tool_scores.get) if tool_scores else None
-            if best_tool:
-                # Always try the best-matching tool, even if score is 0
-                # (the tool might still be useful — the planner is a heuristic)
-                args = self._extract_args(task, best_tool)
-                return {"tool": best_tool, "args": args}
+        if decision.get("complete"):
+            self._log_think(
+                f"Planner ({source}): {decision.get('reason', 'task complete')}"
+            )
+            return None
 
-        # If we have a last_result that's a dict with "next_tool", follow the chain
-        last = context.get("last_result")
-        if isinstance(last, dict) and "next_tool" in last:
-            next_tool = last["next_tool"]
-            if next_tool in self.tools:
-                args = last.get("next_args", {})
-                return {"tool": next_tool, "args": args}
-
-        # If last result has data and task mentions writing/saving, use a writer tool
-        if last is not None and any(kw in task_lower for kw in ["write", "save", "store", "file"]):
-            for name in self.tools:
-                if any(kw in name for kw in ["write", "save", "store", "file", "filesystem"]):
-                    return {"tool": name, "args": {"content": str(last), "path": "/tmp/agent_output.txt"}}
-
-        # No more actions
-        return None
+        tool_name = decision["tool"]
+        args = decision.get("args", {})
+        self._log_think(
+            f"Planner ({source}): call '{tool_name}' — {decision.get('rationale', '')}"
+        )
+        return {"tool": tool_name, "args": args}
 
     def _extract_args(self, task: str, tool_name: str) -> Dict:
-        """Extract simple arguments from the task string for a given tool."""
-        # Very basic: if tool expects "expression", extract math-looking parts
-        # If tool expects "query", use the whole task
-        # This is a stub — a real planner would use an LLM here
-        if "expression" in str(self.tools[tool_name].__code__.co_varnames if hasattr(self.tools[tool_name], "__code__") else ""):
-            # Try to find a math expression
-            match = re.search(r"[\d\+\-\*\/\(\)\.\s]+", task)
-            if match:
-                return {"expression": match.group().strip()}
-        if "query" in str(self.tools[tool_name].__code__.co_varnames if hasattr(self.tools[tool_name], "__code__") else ""):
-            return {"query": task}
-        return {}
+        """Backward-compat delegate — argument extraction lives in ONE place,
+        AgentPlanner._heuristic_args (qai.agent_planner).
+        """
+        return self._planner._heuristic_args(task, tool_name, self.tools)
 
     def _is_task_complete(self, task: str, result: Any, context: Dict) -> bool:
-        """Simple heuristic: if we've called 3+ tools and the last result looks like an answer."""
+        """Heuristic completion: 3+ tool calls means stop.
+
+        Applies only when the planner has no model (the heuristic planner
+        never returns a completion verdict mid-task). With an LLM planner,
+        completion is the planner's own decision — it answers
+        {"complete": true} when nothing is left to do, so the count-based
+        rule would only truncate a still-working LLM plan.
+        """
+        if getattr(self._planner, "model", None) is not None:
+            return False
         if len(self._execution_log) >= 3:
             return True
         return False
@@ -501,7 +529,9 @@ class AIAgent:
         return list(self._thinking)
 
     def __repr__(self):
-        return f"<AIAgent name={self.name!r} tools={list(self.tools.keys())} max_steps={self.max_steps}>"
+        planner_mode = "llm" if getattr(self._planner, "model", None) is not None else "heuristic"
+        return (f"<AIAgent name={self.name!r} tools={list(self.tools.keys())} "
+                f"max_steps={self.max_steps} planner={planner_mode}>")
 
 
 # =====================================================================

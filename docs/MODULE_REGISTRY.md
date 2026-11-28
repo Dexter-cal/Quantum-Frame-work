@@ -2,7 +2,7 @@
 
 > See also: [README](../README.md) · [Task Manual](guides/README.md) · [User Manual](USER_MANUAL.md) · [Focus List](UNBUILT_FEATURES.md)
 
-Complete inventory of the `qai` package: **155 modules and subpackages**.
+Complete inventory of the `qai` package: **156 modules and subpackages**.
 Every one-liner below is generated from the module's real docstring in the source,
 so this page can never drift from the code.
 
@@ -138,13 +138,14 @@ re-exported on the single `import qai` face; import it directly, e.g.
 | `qai.model_tools` | qai.model_tools — creative model utilities and introspection tools. Provides: - suggest_hyperparameters() — auto-suggest good hyperparams... | top-level |
 | `qai.test_time_scaling` | qai.test_time_scaling — test-time compute scaling methods. Provides the 2025-2026 paradigm of "thinking longer at inference time": - Chai... | top-level |
 
-## Agents & language (13)
+## Agents & language (14)
 
 | Module | What it does | Import face |
 |---|---|---|
 | `qai.agent` | qai.agent -- the flagship Quantum Agent system. This is the culmination of the entire framework: a super-intelligent multi-agent system t... | top-level |
 | `qai.agent_framework` | qai.agents — AI agent framework with tool use, multi-agent, and reasoning. Provides: - Agent — single agent with tool use, memory, and re... | top-level |
 | `qai.agents/__init__` | qai.agents -- agentic AI patterns and multi-agent orchestration (2025 era). Six core patterns + an A2A (Agent-to-Agent) protocol implemen... | top-level |
+| `qai.agent_planner` | qai.agent_planner -- the ONE planner behind qai's tool-using agents (v1.8.12). One entry point, `AgentPlanner.next_action()`: LLM-backed with any qai causal LM (`generate(prompt, ...) -> str`) — the model reads real tool signatures, context and history and answers one JSON decision — with the deterministic keyword heuristic as the offline fallback. `qai.advanced.AIAgent` delegates all planning here | top-level |
 | `qai.mind` **NEW-DOC** | qai.mind -- the QuantumMind: a super-intelligent agent built on the framework. This is the framework's flagship creation — an AGI-like ag... | top-level |
 | `qai.reasoning` | qai.reasoning -- test-time compute scaling (2024-2026 era). 1. ChainOfThought -- prompt the model to think step-by-step 2. SelfConsistenc... | top-level |
 | `qai.mcp/__init__` | qai.mcp -- Model Context Protocol server for qai. Exposes any qai model (and other tools) as an MCP-compatible server that AI assistants ... | top-level |
@@ -223,7 +224,7 @@ re-exported on the single `import qai` face; import it directly, e.g.
 | `qai.autodoc` **NEW-DOC** | qai.doc -- auto-generated markdown documentation for any qai model. Generates a human-readable markdown description of the model: - What ... | top-level |
 | `qai.api_reference` **NEW-DOC** | qai.api_reference -- API reference auto-generator for the qai package. Walks the entire ``qai`` package using AST parsing (no imports of ... | top-level |
 | `qai.tutorials` | qai.tutorials -- interactive Jupyter-style tutorials. Generates self-contained tutorial notebooks (.ipynb) + Python scripts that walk thr... | top-level |
-| `qai.advanced` | qai.advanced -- RAG pipeline, Knowledge Distillation, and AI Agent framework. Three modules that complete the most important missing prod... | top-level |
+| `qai.advanced` | qai.advanced -- RAG pipeline, Knowledge Distillation, and AI Agent framework. Three modules that complete the most important missing prod... AIAgent's planning (tool choice, argument extraction, completion) delegates to qai.agent_planner since v1.8.12 | top-level |
 | `qai.__main__` | `python -m qai` CLI entry point (same commands as qai.cli) | `internal` |
 
 ---

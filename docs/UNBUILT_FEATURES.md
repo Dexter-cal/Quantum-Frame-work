@@ -79,6 +79,18 @@ can verify every claim yourself.
 > parity, Davies–Bouldin fallback, honest 0.0 for single-cluster), with
 > the metric name recorded in `TechniqueResult.metric`. 4 items below
 > remain the genuine "not yet implemented" list.
+>
+> **v1.8.12 update (2026-11-28):** Focus-list item 9 (agent planner
+> argument extraction) is resolved — `qai.agent_planner.AgentPlanner` is
+> now the ONE planner behind `qai.advanced.AIAgent`, with one entry
+> point (`next_action()`): LLM-backed when a qai causal LM is passed
+> (`AIAgent(model=..., tokenizer=...)` or `AIAgent(planner=...)`), the
+> deterministic keyword heuristic as the offline fallback. Model answers
+> are parsed leniently (prompt echoes, code fences) and validated
+> strictly (template echoes, unknown tools and non-dict args all fall
+> back), and completion is the planner's own verdict — the count-based
+> 3-call rule survives only in heuristic mode. 3 items below remain the
+> genuine "not yet implemented" list.
 
 ---
 
@@ -204,16 +216,26 @@ can verify every claim yourself.
   Enforced by `tests/test_unsupervised_scoring.py` (14 tests, incl. a
   monkeypatch spy proving both runners delegate to the one engine).
 
-### 9. Agent planner argument extraction — `qai.advanced`
-- **Gap**: the tool-using agent's `_extract_args()` is keyword/regex
-  heuristic ("a real planner would use an LLM here", per the comment) and
-  `_is_task_complete()` fires after 3+ tool calls.
-- **Works today**: planning loop, tool selection, error recovery, execution
-  log — the skeleton is real; only argument extraction is simplistic.
-- **To build**: optional LLM-backed planner (works with any qai language
-  model) behind the same interface, keeping the heuristic as the offline
-  fallback.
-- **Evidence**: `qai/advanced.py` — `_extract_args()`.
+### 9. ~~Agent planner argument extraction — `qai.advanced`~~ — FIXED in v1.8.12
+- **Resolved**: planning (tool choice + argument extraction + completion)
+  was consolidated into ONE canonical planner,
+  `qai.agent_planner.AgentPlanner`, behind one entry point
+  (`next_action(task, tools, context, history, step)`). It is LLM-backed
+  when a language model is supplied — `AIAgent(model=..., tokenizer=...)`
+  or `AIAgent(planner=...)` with any object exposing `next_action` — and
+  works with any qai causal LM (`generate(prompt, ...) -> str`): the
+  model reads real tool signatures (via `inspect.signature`, replacing
+  the buggy `co_varnames` sniffing that also matched local variables),
+  the task, the context and the execution history, and answers one JSON
+  decision. Parsing is lenient (prompt echoes, code fences), validation
+  is strict (unknown tools, non-dict args, verbatim template echoes →
+  automatic heuristic fallback with the reason in `last_fallback` and
+  the thinking log). Completion is now the planner's own
+  `{"complete": true}` verdict in LLM mode; the count-based 3-call
+  cutoff survives only in heuristic mode, where the old behavior is
+  byte-for-byte preserved. Enforced by `tests/test_agent_planner.py`
+  (34 tests, incl. source-level one-implementation checks and ScriptedLM
+  reproducing the exact qai `generate()` contract).
 
 ### 10. CLIP-style multimodal similarity is approximate
 - **Gap**: the image–text similarity helper in `qai.advanced_metrics` uses an
