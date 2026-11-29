@@ -6,20 +6,27 @@
 this list is built, tested, and documented — see the
 [Module Registry](MODULE_REGISTRY.md) for the complete A–Z of what exists.
 
+**Status (v1.8.13, 2026-11-29): the focus list is EMPTY.** All 11 items
+that this file has tracked since its creation are resolved — every entry
+below is kept as a historical record of what was missing, when it was
+fixed, and which tests enforce it. New gaps found by the verification
+method below get added as new numbered items; as of this version there
+are none.
+
 The old version of this file mixed two things together: a list of everything
 built (which belongs in the README and the Task Manual) and a list of what was
 still missing. It also carried two stale claims — `load_region()` and
 peer-to-peer `connect_peer` were listed as "still missing" when both have been
 built for a long time (`qai.WeightRegionLoader.load_region()` /
 `unload_region()` in `qai/upgrades.py`, and `qai.PeerConnection` with
-listen/connect modes in `qai/upgrades.py`). Those items are now removed. What
-remains here is the real, verified focus list.
+listen/connect modes in `qai/upgrades.py`). Those items are now removed. This
+file is now the verified record of every gap that was found and closed.
 
-All 108 spec sections are implemented. The items below are **residual gaps
-inside those implementations** — spots where a function is a documented
-stand-in, a fallback path returns a placeholder, or a loader defers to an
-external tool. Each item cites the file and line where the gap lives, so you
-can verify every claim yourself.
+All 108 spec sections are implemented. The entries below were **residual
+gaps inside those implementations** — spots where a function was a documented
+stand-in, a fallback path returned a placeholder, or a loader defers to an
+external tool. Each one is now fixed; each entry cites the tests that keep
+it fixed, so you can verify every claim yourself.
 
 > **v1.8.4 update (2026-11-27):** External review found four bugs in
 > already-"built" features that this focus list didn't track because they
@@ -89,8 +96,18 @@ can verify every claim yourself.
 > are parsed leniently (prompt echoes, code fences) and validated
 > strictly (template echoes, unknown tools and non-dict args all fall
 > back), and completion is the planner's own verdict — the count-based
-> 3-call rule survives only in heuristic mode. 3 items below remain the
-> genuine "not yet implemented" list.
+> 3-call rule survives only in heuristic mode. 3 items below remained
+> after this change (6, 10, 11).
+>
+> **v1.8.13 update (2026-11-29):** the focus list is now EMPTY — items
+> 6, 10 and 11 are resolved in one sweep ("Runtime Hinges"). All three
+> are external-runtime hinges: they lazy-import their runtime, raise an
+> honest [WHAT]/[WHY]/[FIX] error when it is absent, and run the real
+> thing when it is present. The developing sandbox has none of the
+> runtimes installed, so the happy paths are verified against
+> documented-contract fakes (see CHANGELOG v1.8.13 for the honesty
+> note); the error surfaces are tested for real. The same sweep
+> consolidated the two FAISS index classes into one implementation.
 
 ---
 
@@ -171,17 +188,20 @@ can verify every claim yourself.
   Full suite: `tests/test_gguf_formats.py` (29 tests, including
   source-level "one writer" checks).
 
-### 6. `import_model` for tflite / openvino / tensorrt — `qai.conversion`
-- **Gap**: *exporting* to tflite / openvino / tensorrt works, but
-  `import_model()` raises `NotImplementedError` for those three and tells you
-  to use each format's native runtime (`tensorflow.lite.Interpreter`,
-  `openvino.runtime.Core`, `tensorrt.Runtime`).
-- **To build**: thin loaders that wrap those three native runtimes behind the
-  same predict-like interface the other import paths return. (Alternatively,
-  declare these export-only in the docs — decision recorded here so it is
-  visible.)
-- **Evidence**: `qai/conversion.py` — final `raise NotImplementedError` in
-  `import_model()`.
+### 6. ~~`import_model` for tflite / openvino / tensorrt — `qai.conversion`~~ — FIXED in v1.8.13
+- **Resolved**: `import_model()` returns real predict-wrappers for all
+  three formats — `qai.TFLiteModel` (via `tensorflow.lite.Interpreter`
+  or the lightweight `tflite-runtime`), `qai.OpenVINOModel` (via
+  `openvino.Core`, device selectable through `device=`), and
+  `qai.TensorRTModel` (via `tensorrt.Runtime` + `pycuda`, supporting
+  both the TRT 8.x binding API and the TRT 9/10 tensor-name API). All
+  three share one calling convention (`.predict(x)`, `__call__`,
+  `.input_shape`), keep the raw runtime handle for power users, raise
+  honest [WHAT]/[WHY]/[FIX] ImportErrors when the runtime is missing,
+  and now also work through `compare()` / `benchmark_formats()`.
+  Enforced by `tests/test_runtime_imports.py` (24 tests: real error
+  surfaces + documented-contract fakes for every wrapper + one-impl
+  source checks).
 
 ### 7. ~~OAuth callback receiver — `qai.network`~~ — FIXED in v1.8.10
 - **Resolved**: `OAuthConnector.listen_for_code()` now runs the short-lived
@@ -237,31 +257,38 @@ can verify every claim yourself.
   (34 tests, incl. source-level one-implementation checks and ScriptedLM
   reproducing the exact qai `generate()` contract).
 
-### 10. CLIP-style multimodal similarity is approximate
-- **Gap**: the image–text similarity helper in `qai.advanced_metrics` uses an
-  approximate embedding ("real CLIP uses learned embeddings", per comment).
-- **Works today**: all classical metrics (CIDEr-style n-gram scores, BLEU,
-  semantic-consistency proxies).
-- **To build**: when `transformers` is installed, load a real CLIP model
-  (lazy import, same pattern as `WhisperASR` / `Wav2Vec2` / `HuBERT` in
-  `qai.techniques.modern`, which already do real HF loading).
-- **Evidence**: `qai/advanced_metrics.py` — placeholder comment.
+### 10. ~~CLIP-style multimodal similarity is approximate~~ — FIXED in v1.8.13
+- **Resolved**: `qai.clip_score()` lazy-loads a real pretrained CLIP via
+  `transformers` (`CLIPModel` + `CLIPProcessor`, `openai/clip-vit-base-patch32`
+  by default, any HF model via `model_name=`, cached in-process) and
+  scores with the standard cosine × 100 convention. The approximate
+  pixel-stat proxy survives only as the numpy-only fallback; the engine
+  actually used is recorded in `clip_score.last_engine`, and
+  `strict=True` refuses the fallback with an ImportError. Two adjacent
+  bugs fixed: the old `clip_model=` path returned raw cosine (≈0.3)
+  while the docstring promised "~25-35", and equal-word-count texts made
+  the fallback return `nan`. Enforced by `tests/test_clip_score.py`
+  (17 tests, including a documented-contract fake for the transformers
+  branch — this sandbox has no transformers/torch).
 
-### 11. EXL2 export — `qai.quantization.save_exl2`
-- **Gap**: qai has NO native EXL2 writer. Until v1.8.9 the function
-  "worked" by routing to the counterfeit GGUF writer — a file with GGUF
-  magic bytes under an EXL2 name that exllamav2 cannot read. Since v1.8.9
-  it honestly raises ImportError without `exllamav2` (pointing at
-  `save_gguf()` as the working alternative) and NotImplementedError with
-  it.
-- **Works today**: `qai.save_gguf()` writes a real GGUF container
-  (readable by llama.cpp tooling); genuine EXL2 needs the exllamav2
-  library's own pipeline.
-- **To build**: an optional exllamav2-backed writer behind the same
-  signature (lazy import, same pattern as the CLIP item above), or declare
-  GGUF as the supported local-LLM export surface and remove `save_exl2`
-  from the docs.
-- **Evidence**: `qai/quantization.py` — `save_exl2()`.
+### 11. ~~EXL2 export — `qai.quantization.save_exl2`~~ — FIXED in v1.8.13
+- **Resolved**: with `exllamav2` installed, `save_exl2(hf_dir, out_dir,
+  bits_per_weight)` really produces EXL2 files by orchestrating the
+  OFFICIAL `convert.py` from an exllamav2 repo checkout (located via
+  `exllamav2_repo=`, the `EXLLAMAV2_REPO` env var, or `./exllamav2` /
+  `../exllamav2`) as a subprocess with the documented `-i/-o/-cf/-b`
+  flags — because the pip package ships the runtime, not a writer API,
+  and re-implementing the binary layout is exactly how the old
+  counterfeit was born. Failures propagate as RuntimeError with the
+  converter's stderr, and success is verified (the output directory
+  must actually contain `.safetensors`). Honest scoping: EXL2
+  quantizes transformer LLMs from their HF source layout, so the source
+  must be an HF model directory — anything else gets a
+  [WHAT]/[WHY]/[FIX] TypeError, never a counterfeit file. Without
+  exllamav2 the ImportError still points at `save_gguf()` as the
+  working alternative. Enforced by `tests/test_exl2_export.py`
+  (12 tests, including real subprocess orchestration against a
+  stand-in convert.py).
 
 ---
 
@@ -281,7 +308,8 @@ can verify every claim yourself.
 ## Everything else is built
 
 Everything not listed above is implemented, tested, and documented — 108/108
-spec sections plus the 2026 additions. Do not look here for what the framework
-can do; look at the [Module Registry](MODULE_REGISTRY.md) (complete A–Z) or
+spec sections plus the 2026 additions — and as of v1.8.13 the list itself is
+empty too. Do not look here for what the framework can do; look at the
+[Module Registry](MODULE_REGISTRY.md) (complete A–Z) or
 the [Task Manual](guides/README.md) (navigate by what you want to accomplish).
-The items above are internal quality fixes, not missing features.
+The entries above are internal quality fixes, kept as a record.

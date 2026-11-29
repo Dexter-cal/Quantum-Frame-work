@@ -275,26 +275,46 @@ class ModelRegistry:
 
 
 # ============================================================================
-# FAISS Vector Index
+# FAISS Vector Index -- THE one implementation
 # ============================================================================
 class FAISSIndex:
     """Wrap FAISS for high-dimensional vector search.
 
-    Falls back to a numpy brute-force implementation if faiss is not installed.
+    Falls back to a numpy brute-force implementation if faiss is not
+    installed (the fallback ignores ``index_type`` -- brute force needs no
+    index structure).
+
+    Args:
+        dim:        Vector dimensionality.
+        index_type: "flat" (exact) or "ivf" (inverted file, approximate;
+                    needs 100+ vectors to train its coarse quantizer).
+                    faiss-only; the numpy fallback always brute-forces.
     """
-    def __init__(self, dim: int = 64):
+    def __init__(self, dim: int = 64, index_type: str = "flat"):
         self.dim = dim
+        self.index_type = index_type
         self._faiss = _try_import("faiss")
         self._ids: List[str] = []
         self._vectors: List[np.ndarray] = []
         if self._faiss is not None:
-            self._index = self._faiss.IndexFlatIP(dim)
+            if index_type == "ivf":
+                quantizer = self._faiss.IndexFlatIP(dim)
+                self._index = self._faiss.IndexIVFFlat(quantizer, dim, 100)
+                self._ivf_needs_train = True
+            else:
+                self._index = self._faiss.IndexFlatIP(dim)
+                self._ivf_needs_train = False
         else:
             self._index = None
+            self._ivf_needs_train = False
 
     def add(self, ids: List[str], vectors: np.ndarray) -> None:
         vectors = np.asarray(vectors, dtype=np.float32)
         if self._faiss is not None:
+            if self._ivf_needs_train:
+                # IVF indexes must be trained on the first batch of vectors.
+                self._index.train(vectors)
+                self._ivf_needs_train = False
             self._index.add(vectors)
         else:
             self._vectors.append(vectors)
@@ -313,6 +333,10 @@ class FAISSIndex:
         scores = all_vecs @ query.flatten()
         idx = np.argsort(scores)[-top_k:][::-1]
         return [(self._ids[i], float(scores[i])) for i in idx if i < len(self._ids)]
+
+    def is_available(self) -> bool:
+        """True when the real faiss library backs this index."""
+        return self._faiss is not None
 
     def save(self, path: str) -> str:
         if self._faiss is not None:

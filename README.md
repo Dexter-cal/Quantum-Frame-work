@@ -3,8 +3,8 @@
 > A unified, single-import machine learning and artificial intelligence framework.
 > Build, train, predict, explain, serve, and deploy — all from `import qai`.
 
-**Version:** 1.8.12 — *"One Planner"*
-**Status:** Stable · 270 Python modules · ~143,000 LOC · 108 spec sections implemented · 11-item focus list (9 fixed) tracked in [`docs/UNBUILT_FEATURES.md`](docs/UNBUILT_FEATURES.md)
+**Version:** 1.8.13 — *"Runtime Hinges"*
+**Status:** Stable · 270 Python modules · ~143,000 LOC · 108 spec sections implemented · 11-item focus list (all 11 fixed) tracked in [`docs/UNBUILT_FEATURES.md`](docs/UNBUILT_FEATURES.md)
 
 ```python
 import qai
@@ -217,7 +217,7 @@ that chapter. Like a real-life appliance manual, organized by task:
 | [docs/VISUAL_DESIGN.md](docs/VISUAL_DESIGN.md) | Visual Workspace UI design spec |
 | [docs/MODULE_REGISTRY.md](docs/MODULE_REGISTRY.md) | Every module A–Z with one-liners — generated from real docstrings |
 | [docs/UNBUILT_FEATURES.md](docs/UNBUILT_FEATURES.md) | The focus list: the only genuinely unbuilt/partial spots left |
-| [CHANGELOG.md](CHANGELOG.md) | Version history (latest: v1.8.12) |
+| [CHANGELOG.md](CHANGELOG.md) | Version history (latest: v1.8.13) |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute — code style, tests, PRs |
 
 ---

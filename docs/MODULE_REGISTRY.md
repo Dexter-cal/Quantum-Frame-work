@@ -101,12 +101,12 @@ re-exported on the single `import qai` face; import it directly, e.g.
 | Module | What it does | Import face |
 |---|---|---|
 | `qai.distillation_v2` | THE canonical distillation implementation (v1.8.5): real Hinton KL loss (torch path), honest fallback for numpy, strategies vanilla/hint/attention/self/multi, entry point `qai.distill(...)`. All other distiller classes are delegates. | top-level |
-| `qai.quantization` | qai.quantization — model quantization for deployment. Provides: - quantize_dynamic() — post-training int8 dynamic quantization (fast, no ... save_gguf/load_gguf delegate to the one canonical GGUF reader/writer in qai.conversion (v1.8.9) | top-level |
+| `qai.quantization` | qai.quantization — model quantization for deployment. Provides: - quantize_dynamic() — post-training int8 dynamic quantization (fast, no ... save_gguf/load_gguf delegate to the one canonical GGUF reader/writer in qai.conversion (v1.8.9). save_exl2 orchestrates the official exllamav2 convert.py (v1.8.13) | top-level |
 | `qai.precision` | qai.precision — precision management and quantization-aware training. Provides: - PrecisionManager — auto-detect best precision for hardw... | top-level |
 | `qai.compression` | qai.compression -- model compression toolkit: quantize + prune + distill. CompressionPipeline — end-to-end compression in one call Quanti... | top-level |
 | `qai.compression_advisor` **NEW-DOC** | qai.compression_advisor — automatic compression strategy recommender. Analyzes a model and recommends the best combination of: * Pruning ... | top-level |
 | `qai.compress` | qai.compress -- a learned meta-compressor. Real-world files have different byte distributions, and no single compression algorithm is bes... | top-level |
-| `qai.conversion` | qai.conversion -- unified bidirectional model conversion API. Convert any qai.Model (or sklearn estimator, or torch.nn.Module) to any of ... GGUFExporter is THE metadata-aware GGUF writer; import_model its reader (v1.8.9) | top-level |
+| `qai.conversion` | qai.conversion -- unified bidirectional model conversion API. Convert any qai.Model (or sklearn estimator, or torch.nn.Module) to any of ... GGUFExporter is THE metadata-aware GGUF writer; import_model its reader (v1.8.9). import_model now also returns predict-wrappers for tflite/openvino/tensorrt (TFLiteModel / OpenVINOModel / TensorRTModel, v1.8.13) | top-level |
 | `qai.hf_converter` **NEW-DOC** | qai.hf_converter -- convert HuggingFace models to/from qai format. Download a model from HuggingFace Hub → convert to .qmodel → use with qai | top-level |
 | `qai.huggingface_hub` | qai.huggingface_hub — full HuggingFace Hub integration. Browse, search, download, load, and upload models from the HuggingFace Hub. This ... | top-level |
 | `qai.modelfile` **NEW-DOC** | qai.modelfile -- model files with proper extensions + a full file system. Solves the user's question: "when you train a model, it should ... | top-level |
@@ -121,7 +121,7 @@ re-exported on the single `import qai` face; import it directly, e.g.
 | Module | What it does | Import face |
 |---|---|---|
 | `qai.evaluate` | qai.evaluate -- one-call evaluation suite. Picks the right metrics for the technique type and returns a formatted report. No more remembe... | top-level |
-| `qai.advanced_metrics` | qai.advanced_metrics — real evaluation metrics for ML models. Provides production-grade metrics: - Perplexity (for language models) - BLE... | top-level |
+| `qai.advanced_metrics` | qai.advanced_metrics — real evaluation metrics for ML models. Provides production-grade metrics: - Perplexity (for language models) - BLE... clip_score loads a real HF CLIP when transformers is installed (v1.8.13) | top-level |
 | `qai.benchmark` | qai.benchmark -- performance + scaling benchmarks for the framework. - ModelBenchmark : throughput, latency, memory for a single model - ... | top-level |
 | `qai.benchmark_suite` | qai.benchmark_suite — comprehensive, offline, synthetic-but-realistic benchmark suite. This module provides a self-contained, internet-fr... | top-level |
 | `qai.benchmarks` | qai.benchmarks — standard ML benchmark runners. Provides: - MMLU runner — Massive Multitask Language Understanding (57 subjects) - HumanE... | `internal` |
@@ -174,7 +174,7 @@ re-exported on the single `import qai` face; import it directly, e.g.
 | `qai.model_registry` | qai.model_registry -- local model marketplace. A local registry for publishing, discovering, versioning, and searching trained qai models... | top-level |
 | `qai.marketplace` | qai.marketplace — community plugin marketplace for qai. Browse, install, and share community plugins (custom techniques, datasets, metric... | top-level |
 | `qai.integrations` **NEW-DOC** | qai.integrations -- adapters to the wider AI ecosystem (2025/2026 era). Wraps (rather than reimplements) the libraries AI devs actually u... | top-level |
-| `qai.integrations_real` **NEW-DOC** | qai.integrations.real -- real library integrations with actual tests. Unlike qai.integrations (which is mostly stubs that lazy-import), t... | top-level |
+| `qai.integrations_real` **NEW-DOC** | qai.integrations.real -- real library integrations with actual tests. Unlike qai.integrations (which is mostly stubs that lazy-import), t... RealFAISSIndex is a pure delegate of the ONE FAISSIndex in qai.integrations (v1.8.13) | top-level |
 | `qai.installer` | qai.installer — smart dependency management and launcher. The installer that makes qai "just work" — even with missing dependencies. Feat... | top-level |
 | `qai.infra` | qai.infra -- Infrastructure features (spec Sections 10, 42, 52, 63, 103). Five production infrastructure systems: 1. ModelMerger (Section... | top-level |
 | `qai.environments` | qai.environments -- Standard environment interface + registry. The spec has `qai.GridWorld` as the only built-in environment, but every R... | top-level |

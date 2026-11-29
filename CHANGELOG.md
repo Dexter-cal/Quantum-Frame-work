@@ -5,6 +5,100 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.13 (2026-11-29) — "Runtime Hinges"
+
+The last three focus-list items (6, 10, 11) resolved in one sweep. All
+three are "hinges": features that need an external runtime the framework
+itself does not bundle. Each now has a real, lazy-imported implementation
+with an honest `[WHAT]/[WHY]/[FIX]` error surface when the runtime is
+absent — and zero counterfeit fallbacks. Bonus defrag in the same sweep:
+the two FAISS index classes are now one implementation.
+
+**Sandbox honesty note:** the developing sandbox has none of
+tensorflow / openvino / tensorrt / transformers / exllamav2 / faiss
+installed. The happy paths are written against each runtime's documented
+API contract and verified via fake modules reproducing those contracts
+(the wrapper logic itself — buffer flow, batch handling, output
+normalisation, subprocess orchestration — runs for real in the tests).
+Environments with the runtimes installed exercise the identical code.
+The error surfaces are tested for real.
+
+### Added — runtime import wrappers (`qai.conversion`)
+- `qai.TFLiteModel` — `import_model(path, format="tflite")` returns a
+  predict-wrapper around `tensorflow.lite.Interpreter` (or the
+  lightweight `tflite-runtime` package). Batch dimension added
+  automatically, honest `[WHAT]/[WHY]/[FIX]` ImportError when no TFLite
+  runtime exists, `.interpreter` kept for full native API access.
+- `qai.OpenVINOModel` — `import_model(path, format="openvino")` compiles
+  the IR via `openvino.Core` (device configurable through
+  `import_model(..., device="GPU")`), `.predict()` runs one synchronous
+  infer request; single- and multi-input models supported (list or dict).
+- `qai.TensorRTModel` — `import_model(path, format="tensorrt")`
+  deserializes the engine via `tensorrt.Runtime` + `pycuda` buffer
+  management; supports BOTH the TRT 8.x binding API and the TRT 9/10
+  tensor-name API; engines that fail to deserialize raise an honest
+  RuntimeError (they only load on the GPU + TRT version they were built
+  for).
+- All three share one calling convention: `.predict(x)`, `__call__`,
+  `.input_shape`, `__repr__` — and `compare()` / `benchmark_formats()`
+  now runtime-compare these formats too (the "Runtime comparison for
+  format X is not implemented" tail is gone).
+- 24 tests in `tests/test_runtime_imports.py`: real error surfaces,
+  documented-contract fakes for every wrapper (including both TRT APIs),
+  and source-level one-implementation checks.
+
+### Changed — `clip_score` gets a real CLIP engine (`qai.advanced_metrics`)
+- When `transformers` is installed, `clip_score()` lazy-loads a real
+  pretrained CLIP (`openai/clip-vit-base-patch32` by default, cached
+  in-process, any HF model via `model_name=`) and scores with the
+  standard cosine × 100 convention. The approximate pixel-stat proxy
+  remains as the numpy-only fallback; the engine actually used is
+  recorded in `clip_score.last_engine`, and `strict=True` refuses the
+  fallback with an ImportError instead of approximating.
+- Bug fixes found on the way: the old `clip_model=` path returned raw
+  cosine (≈0.3) while the docstring promised "~25-35" — now all engines
+  use the ×100 convention the docs describe; and equal-word-count texts
+  made the fallback return `nan` (constant text-vector norm) — now an
+  honest 0.0.
+- 17 tests in `tests/test_clip_score.py` (fallback behaviour, nan fix,
+  provenance, CHW→HWC/uint8 normalisation, cache, and the
+  documented-contract fake for the transformers branch).
+
+### Changed — `save_exl2` orchestrates the real converter (`qai.quantization`)
+- With `exllamav2` installed, `save_exl2(hf_dir, out_dir, bits_per_weight)`
+  now really produces EXL2 files: it locates the official `convert.py`
+  from an exllamav2 repo checkout (via `exllamav2_repo=`, the
+  `EXLLAMAV2_REPO` env var, or `./exllamav2` / `../exllamav2`), runs it
+  as a subprocess with the documented `-i/-o/-cf/-b` flags (plus
+  `extra_args=` passthrough), streams failures back as a RuntimeError
+  with the converter's stderr, and verifies the output directory actually
+  contains `.safetensors` before claiming success.
+- The honest scoping is explicit: EXL2 quantizes transformer LLMs from
+  their HF source layout (config.json + safetensors + tokenizer), so
+  `model_or_dir` must be an HF model directory — anything else gets a
+  `[WHAT]/[WHY]/[FIX]` TypeError, not a counterfeit file. (The pip
+  package ships the runtime, not a writer API; orchestrating the official
+  converter is the only non-counterfeit way to write EXL2.)
+- 12 tests in `tests/test_exl2_export.py` (error ladder + real
+  subprocess orchestration against a stand-in convert.py that records
+  argv and writes real output).
+
+### Changed — ONE FAISS implementation (defrag)
+- `qai.integrations.FAISSIndex` is now the single implementation: real
+  faiss when installed, numpy brute-force fallback otherwise, save/load,
+  `is_available()`, and the new `index_type="ivf"` option (IVF trains on
+  the first batch, per the documented faiss contract).
+- `qai.integrations_real.RealFAISSIndex` keeps its historical name and
+  constructor but is a pure delegate — zero search code of its own
+  (enforced by a source-level test). `VectorStoreRegistry` was already
+  using the one implementation.
+- 14 tests in `tests/test_faiss_one_impl.py` (numpy fallback for real,
+  documented-contract fake for the faiss branch, delegate parity,
+  one-implementation source checks).
+
+### Fixed
+- `clip_score` scale bug and `nan` bug (see above).
+
 ## v1.8.12 (2026-11-28) — "One Planner"
 
 Focus-list item 9 resolved. The tool-using agent's planner was an

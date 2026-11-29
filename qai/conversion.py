@@ -1209,6 +1209,332 @@ def export(model: Any, format: str, path: str = None, **kwargs) -> str:
     return exporter(model, path, **kwargs)
 
 
+# ============================================================================
+# Runtime import wrappers (tflite / openvino / tensorrt)
+#
+# These three formats are opaque, runtime-owned binaries: unlike pickle or
+# onnx there is no Python object to unpickle -- the file only becomes a
+# model when the native runtime compiles/executes it. import_model() returns
+# a thin predict-wrapper around each runtime instead. Each wrapper:
+#   - lazy-imports its runtime and raises an honest [WHAT]/[WHY]/[FIX]
+#     ImportError when it is missing,
+#   - exposes .predict(x) (+ __call__ = predict) so all three formats share
+#     ONE calling convention,
+#   - keeps the raw runtime handle (.interpreter / .compiled / .engine) for
+#     power users that need the full native API.
+#
+# Sandbox honesty note: the happy paths below are written against each
+# runtime's DOCUMENTED API contract (tensorflow.lite.Interpreter,
+# openvino.runtime.Core / ov.Core, tensorrt.Runtime + engine bindings).
+# The sandbox that developed them has none of the three installed; the
+# wrapper logic itself is verified in tests/test_runtime_imports.py via
+# fake modules reproducing those contracts. Environments with the real
+# runtimes exercise the identical code.
+# ============================================================================
+
+class TFLiteModel:
+    """Run a `.tflite` file through the TensorFlow Lite runtime.
+
+    Returned by :func:`import_model` for tflite files. ``predict(x)`` feeds
+    a single input tensor (batch dimension added for you if missing),
+    invokes the interpreter, and returns a single output array -- or a list
+    of arrays for multi-output models.
+
+    Works with either full ``tensorflow`` or the lightweight
+    ``tflite-runtime`` package (Raspberry Pi / Coral deployments).
+    """
+
+    def __init__(self, path: str):
+        self.path = str(path)
+        interp_cls = None
+        try:
+            import tensorflow as tf
+            interp_cls = tf.lite.Interpreter
+            self._runtime = "tensorflow"
+        except ImportError:
+            try:
+                from tflite_runtime import Interpreter as interp_cls  # type: ignore
+                self._runtime = "tflite-runtime"
+            except ImportError:
+                raise ImportError(
+                    "[qai.conversion] no TFLite runtime is installed -- "
+                    "cannot run a .tflite model.\n"
+                    "  WHAT: import_model(..., format='tflite') must execute "
+                    "the file on the TFLite runtime.\n"
+                    "  WHY: .tflite files are opaque FlatBuffers; only "
+                    "tensorflow.lite.Interpreter (or tflite_runtime) can "
+                    "run them -- there is no pure-Python fallback.\n"
+                    "  FIX: pip install tensorflow  (full framework) or "
+                    "pip install tflite-runtime  (inference only, ~5 MB)")
+        self.interpreter = interp_cls(model_path=self.path)
+        self.interpreter.allocate_tensors()
+        self.input_details = self.interpreter.get_input_details()
+        self.output_details = self.interpreter.get_output_details()
+        if not self.input_details:
+            raise RuntimeError(
+                f"[qai.conversion] {self.path}: the TFLite model declares no "
+                f"input tensors."
+            )
+
+    @property
+    def input_shape(self) -> tuple:
+        """Shape of the primary (first) input tensor."""
+        return tuple(int(d) for d in self.input_details[0]["shape"])
+
+    def predict(self, x: Any) -> Any:
+        x = np.asarray(x, dtype=self.input_details[0]["dtype"])
+        want = self.input_shape
+        if x.shape != want and x.ndim == len(want) - 1 and (1,) + x.shape == want:
+            x = x.reshape(want)
+        if x.shape != want:
+            raise ValueError(
+                f"[qai.conversion] TFLite input shape mismatch: model wants "
+                f"{want}, got {x.shape}.")
+        if len(self.input_details) == 1:
+            self.interpreter.set_tensor(self.input_details[0]["index"], x)
+            self.interpreter.invoke()
+            outs = [self.interpreter.get_tensor(d["index"])
+                    for d in self.output_details]
+            return outs[0] if len(outs) == 1 else outs
+        # Multi-input model: x must be a sequence in input order.
+        if not isinstance(x, (list, tuple)) or len(x) != len(self.input_details):
+            raise ValueError(
+                f"[qai.conversion] this TFLite model has "
+                f"{len(self.input_details)} inputs; pass a list of arrays in "
+                f"input-details order.")
+        for arr, d in zip(x, self.input_details):
+            self.interpreter.set_tensor(d["index"], np.asarray(arr, dtype=d["dtype"]))
+        self.interpreter.invoke()
+        return [self.interpreter.get_tensor(d["index"]) for d in self.output_details]
+
+    def __call__(self, x: Any) -> Any:
+        return self.predict(x)
+
+    def __repr__(self) -> str:
+        return (f"TFLiteModel({self.path!r}, runtime={self._runtime!r}, "
+                f"inputs={len(self.input_details)}, "
+                f"outputs={len(self.output_details)})")
+
+
+class OpenVINOModel:
+    """Run OpenVINO IR (`.xml` + `.bin`) -- or an ONNX file -- via OpenVINO.
+
+    Returned by :func:`import_model` for openvino files. ``predict(x)`` runs
+    one synchronous inference request and returns a single output array --
+    or a list of arrays for multi-output models. ``device="CPU"`` by
+    default; pass ``"GPU"``, ``"AUTO"``, ... through ``import_model(path,
+    format='openvino', device='GPU')``.
+    """
+
+    def __init__(self, path: str, device: str = "CPU"):
+        self.path = str(path)
+        self.device = device
+        try:
+            import openvino as ov
+        except ImportError:
+            raise ImportError(
+                "[qai.conversion] openvino is not installed -- cannot run "
+                "OpenVINO IR files.\n"
+                "  WHAT: import_model(..., format='openvino') must compile "
+                "the IR (.xml/.bin) on the OpenVINO runtime.\n"
+                "  WHY: IR files are a runtime-owned graph format; there is "
+                "no pure-Python fallback.\n"
+                "  FIX: pip install openvino")
+        self._ov = ov
+        core = ov.Core()
+        # Core.read_model handles both IR (.xml) and ONNX (.onnx) files.
+        self.model = core.read_model(self.path)
+        self.compiled = core.compile_model(self.model, device)
+        self.input_names = [p.get_any_name() for p in self.compiled.inputs]
+        self.output_names = [p.get_any_name() for p in self.compiled.outputs]
+        self._infer_request = self.compiled.create_infer_request()
+
+    @property
+    def input_shape(self) -> tuple:
+        """Shape of the primary (first) input tensor."""
+        return tuple(int(d) for d in self.compiled.inputs[0].shape)
+
+    def predict(self, x: Any) -> Any:
+        if len(self.input_names) == 1:
+            feeds = {self.input_names[0]: np.asarray(x)}
+        else:
+            if not isinstance(x, (list, tuple, dict)):
+                raise ValueError(
+                    f"[qai.conversion] this OpenVINO model has "
+                    f"{len(self.input_names)} inputs; pass a list in input "
+                    f"order or a dict keyed by input name.")
+            feeds = (dict(zip(self.input_names, x)) if isinstance(x, (list, tuple))
+                     else {k: np.asarray(v) for k, v in x.items()})
+        results = self._infer_request.infer(feeds)
+        # InferRequest.infer returns a dict keyed by output name (or a
+        # single-result object on some versions) -- normalise both.
+        try:
+            outs = [np.asarray(results[name]) for name in self.output_names]
+        except Exception:
+            outs = [np.asarray(r) for r in (results.values()
+                                            if hasattr(results, "values")
+                                            else [results])]
+        return outs[0] if len(outs) == 1 else outs
+
+    def __call__(self, x: Any) -> Any:
+        return self.predict(x)
+
+    def __repr__(self) -> str:
+        return (f"OpenVINOModel({self.path!r}, device={self.device!r}, "
+                f"inputs={len(self.input_names)}, "
+                f"outputs={len(self.output_names)})")
+
+
+class TensorRTModel:
+    """Run a TensorRT engine (`.engine`) on an NVIDIA GPU.
+
+    Returned by :func:`import_model` for tensorrt files. ``predict(x)``
+    copies host buffers to CUDA, executes the engine, and copies outputs
+    back. Requires both ``tensorrt`` and ``pycuda`` (the same dependency
+    pair as the TensorRT *exporter*).
+
+    Supports both the TRT 8.x binding API (``num_bindings`` /
+    ``get_binding_*``) and the TRT 9/10 tensor-name API
+    (``num_io_tensors`` / ``get_tensor_*``).
+    """
+
+    def __init__(self, path: str):
+        self.path = str(path)
+        try:
+            import tensorrt as trt
+        except ImportError:
+            raise ImportError(
+                "[qai.conversion] tensorrt is not installed -- cannot run a "
+                ".engine file.\n"
+                "  WHAT: import_model(..., format='tensorrt') must "
+                "deserialize and execute the engine on the TensorRT runtime.\n"
+                "  WHY: TensorRT engines are serialized GPU kernels built "
+                "for a specific GPU + TRT version; no CPU fallback exists.\n"
+                "  FIX: install the NVIDIA TensorRT SDK "
+                "(https://developer.nvidia.com/tensorrt) -- pip install "
+                "tensorrt -- plus CUDA.")
+        try:
+            import pycuda.driver as cuda
+            import pycuda.autoinit  # noqa: F401  (initialises CUDA context)
+        except ImportError:
+            raise ImportError(
+                "[qai.conversion] pycuda is not installed -- cannot manage "
+                "CUDA buffers for TensorRT inference.\n"
+                "  WHAT: TensorRT execution needs host<->device buffer "
+                "copies on every predict() call.\n"
+                "  WHY: engines run on the GPU; their input/output memory "
+                "must be allocated and copied via CUDA.\n"
+                "  FIX: pip install pycuda (requires the NVIDIA driver + "
+                "CUDA toolkit).")
+        self._trt = trt
+        self._cuda = cuda
+        with open(self.path, "rb") as f:
+            engine_bytes = f.read()
+        self.logger = trt.Logger(trt.Logger.WARNING)
+        self.engine = trt.Runtime(self.logger).deserialize_cuda_engine(engine_bytes)
+        if self.engine is None:
+            raise RuntimeError(
+                f"[qai.conversion] TensorRT failed to deserialize "
+                f"{self.path!r} -- engines only load on the GPU + TRT "
+                f"version they were built for.")
+        self.context = self.engine.create_execution_context()
+        self._bindings = self._discover_bindings()
+        self._buffers = None  # allocated lazily on first predict
+
+    # -- binding discovery (TRT 8 and TRT 9/10 APIs) -----------------------
+    def _discover_bindings(self):
+        """Return [(name, is_input, shape, numpy_dtype)], old or new API."""
+        trt = self._trt
+        eng = self.engine
+        bindings = []
+        if hasattr(eng, "num_bindings"):  # TRT 8.x
+            for i in range(eng.num_bindings):
+                name = eng.get_binding_name(i)
+                is_input = eng.binding_is_input(i)
+                shape = tuple(int(d) for d in eng.get_binding_shape(i))
+                dtype = trt.nptype(eng.get_binding_dtype(i))
+                bindings.append((name, is_input, shape, dtype))
+        else:  # TRT 9/10 tensor-name API
+            for i in range(eng.num_io_tensors):
+                name = eng.get_tensor_name(i)
+                is_input = (eng.get_tensor_mode(name).name == "INPUT")
+                shape = tuple(int(d) for d in eng.get_tensor_shape(name))
+                dtype = trt.nptype(eng.get_tensor_dtype(name))
+                bindings.append((name, is_input, shape, dtype))
+        if not bindings:
+            raise RuntimeError(
+                f"[qai.conversion] TensorRT engine {self.path!r} declares "
+                f"no I/O tensors.")
+        return bindings
+
+    @property
+    def input_shape(self) -> tuple:
+        """Shape of the primary (first) input binding."""
+        for _name, is_input, shape, _dt in self._bindings:
+            if is_input:
+                return shape
+        raise RuntimeError("engine has no input bindings")
+
+    def _allocate_buffers(self):
+        """Allocate device memory sized to the current context binding shapes."""
+        cuda = self._cuda
+        buffers = []
+        for name, _is_input, _shape, _dt in self._bindings:
+            shape = (self.context.get_binding_shape(name)
+                     if hasattr(self.context, "get_binding_shape")
+                     else self.context.get_tensor_shape(name))
+            nbytes = int(np.prod([max(1, d) for d in shape])) * np.dtype(
+                [b for b in self._bindings if b[0] == name][0][3]).itemsize
+            buffers.append((cuda.mem_alloc(nbytes), nbytes))
+        return buffers
+
+    def predict(self, x: Any) -> Any:
+        inputs = [b for b in self._bindings if b[1]]
+        outputs = [b for b in self._bindings if not b[1]]
+        if len(inputs) != 1:
+            raise ValueError(
+                f"[qai.conversion] this TensorRT engine has "
+                f"{len(inputs)} input bindings; wrapper supports exactly one "
+                f"(pass the extra inputs through .context directly).")
+        name, _is_input, _shape, dtype = inputs[0]
+        arr = np.ascontiguousarray(np.asarray(x), dtype=dtype)
+        if self._buffers is None:
+            self._buffers = self._allocate_buffers()
+        by_name = {b[0]: buf for b, buf in zip(self._bindings, self._buffers)}
+        cuda = self._cuda
+        ctx = self.context
+        # host -> device (input)
+        cuda.memcpy_htod(by_name[name][0], arr)
+        # set addresses (old API: execute_v2 with a binding list; new API:
+        # set_tensor_address + execute_async_v3)
+        if hasattr(ctx, "execute_v2"):
+            ptr_list = []
+            for b in self._bindings:
+                ptr_list.append(int(by_name[b[0]][0]))
+            ctx.execute_v2(ptr_list)
+        else:
+            for b in self._bindings:
+                ctx.set_tensor_address(b[0], int(by_name[b[0]][0]))
+            ctx.execute_async_v3()
+        # device -> host (outputs)
+        outs = []
+        for oname, _is_input, oshape, odtype in outputs:
+            out = np.empty(int(np.prod([max(1, d) for d in oshape])) or 1,
+                           dtype=odtype)
+            cuda.memcpy_dtoh(out, by_name[oname][0])
+            outs.append(out.reshape(oshape))
+        return outs[0] if len(outs) == 1 else outs
+
+    def __call__(self, x: Any) -> Any:
+        return self.predict(x)
+
+    def __repr__(self) -> str:
+        n_in = sum(1 for b in self._bindings if b[1])
+        n_out = len(self._bindings) - n_in
+        return (f"TensorRTModel({self.path!r}, inputs={n_in}, "
+                f"outputs={n_out})")
+
+
 def import_model(path: str, format: str = None, **kwargs) -> Any:
     """Load a model from `path`, auto-detecting the format if `format=None`.
 
@@ -1220,6 +1546,8 @@ def import_model(path: str, format: str = None, **kwargs) -> Any:
         **kwargs: Format-specific options:
                     - map_location: "cpu" | "cuda" (for torch files)
                     - framework:    "numpy" | "torch" | "pt" (for safetensors)
+                    - device:       OpenVINO device ("CPU", "GPU", "AUTO", ...)
+                                    for openvino files
 
     Returns:
         The loaded model object. Type depends on the format:
@@ -1228,6 +1556,12 @@ def import_model(path: str, format: str = None, **kwargs) -> Any:
           * onnx              -> onnx.ModelProto
           * safetensors       -> dict[str, np.ndarray]
           * coreml            -> coremltools.models.MLModel
+          * tflite            -> TFLiteModel (predict-wrapper around the
+                                 TFLite runtime)
+          * openvino          -> OpenVINOModel (predict-wrapper around the
+                                 OpenVINO runtime)
+          * tensorrt          -> TensorRTModel (predict-wrapper around the
+                                 TensorRT runtime; GPU only)
     """
     if not os.path.exists(path):
         raise FileNotFoundError(f"[qai.conversion] file not found: '{path}'")
@@ -1302,13 +1636,17 @@ def import_model(path: str, format: str = None, **kwargs) -> Any:
         # Return a simple dict of tensor_name -> ndarray
         return {t.name: t.data for t in reader.tensors}
 
-    # tensorrt / openvino / tflite don't have a simple "load" path here.
-    raise NotImplementedError(
-        f"[qai.conversion] import_model for format '{fmt}' is not implemented. "
-        f"Use the format's native runtime (e.g. tensorflow.lite.Interpreter "
-        f"for tflite, openvino.runtime.Core for openvino, tensorrt.Runtime for "
-        f"tensorrt engines)."
-    )
+    if fmt == "tflite":
+        # Opaque FlatBuffer -- return a predict-wrapper around the runtime.
+        return TFLiteModel(path)
+
+    if fmt == "openvino":
+        # IR (.xml + .bin) -- compiled by the OpenVINO runtime on demand.
+        return OpenVINOModel(path, device=kwargs.get("device", "CPU"))
+
+    if fmt == "tensorrt":
+        # Serialized GPU engine -- deserialized by the TensorRT runtime.
+        return TensorRTModel(path)
 
 
 def _detect_format_from_path(path: str) -> str:
@@ -1571,6 +1909,12 @@ def _run_converted_file(path: str, fmt: str, sample_input: Any,
             "safetensors stores weights only; runtime comparison requires "
             "loading weights into a model skeleton first."
         )
+
+    if fmt in ("tflite", "openvino", "tensorrt"):
+        # Runtime-owned binaries: import_model returns a predict-wrapper.
+        if loaded is None:
+            loaded = import_model(path, format=fmt)
+        return _flatten_to_vector(loaded.predict(sample_input))
 
     raise NotImplementedError(
         f"Runtime comparison for format '{fmt}' is not implemented."
@@ -1839,6 +2183,10 @@ __all__ = [
     "import_model",
     "supported_formats",
     "available_backends",
+    # Runtime import wrappers (tflite / openvino / tensorrt)
+    "TFLiteModel",
+    "OpenVINOModel",
+    "TensorRTModel",
     # Per-format exporters
     "ONNXExporter",
     "TorchScriptExporter",

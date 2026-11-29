@@ -299,31 +299,131 @@ def inception_score(images, splits: int = 10, inception_model=None) -> float:
     return float(np.mean(scores)) if scores else 0.0
 
 
-def clip_score(images, texts, clip_model=None) -> float:
+# Cache for the lazily-loaded real CLIP model: model_name -> (model, processor).
+# Module-level so repeated clip_score() calls don't reload the weights.
+_CLIP_CACHE: dict = {}
+
+
+def _load_clip(model_name: str = "openai/clip-vit-base-patch32"):
+    """Lazily load a real CLIP model + processor from HuggingFace.
+
+    Raises an honest ImportError when ``transformers`` is missing (never
+    falls back silently -- the caller decides that).
+    """
+    if model_name in _CLIP_CACHE:
+        return _CLIP_CACHE[model_name]
+    try:
+        from transformers import CLIPModel, CLIPProcessor
+    except ImportError:
+        raise ImportError(
+            "[qai.advanced_metrics] transformers is not installed -- cannot "
+            "load a real CLIP model.\n"
+            "  WHAT: a real CLIP score needs a pretrained CLIP model to "
+            "embed images and text.\n"
+            "  WHY: real CLIP scores use learned joint embeddings; no "
+            "numpy-only substitute can reproduce them.\n"
+            "  FIX: pip install transformers  (weights download from the HF "
+            "hub on first use)")
+    model = CLIPModel.from_pretrained(model_name)
+    processor = CLIPProcessor.from_pretrained(model_name)
+    _CLIP_CACHE[model_name] = (model, processor)
+    return model, processor
+
+
+def _as_hwc(image: "np.ndarray") -> "np.ndarray":
+    """Return a (H, W, C) uint8 image from (H, W, C) or (C, H, W) input.
+
+    CLIP's image processor expects HWC; qai convention (and this module's
+    docstrings) use (N, C, H, W). Heuristic: channel dims are the small ones.
+    """
+    img = np.asarray(image)
+    if img.ndim == 3 and img.shape[0] in (1, 3) and img.shape[-1] not in (1, 3):
+        img = np.transpose(img, (1, 2, 0))  # CHW -> HWC
+    if img.dtype != np.uint8:
+        if img.max() <= 1.0:
+            img = (np.clip(img, 0.0, 1.0) * 255).astype(np.uint8)
+        else:
+            img = np.clip(img, 0, 255).astype(np.uint8)
+    return img
+
+
+def clip_score(images, texts, clip_model=None, clip_processor=None,
+               model_name: str = "openai/clip-vit-base-patch32",
+               strict: bool = False) -> float:
     """CLIP score for text-image alignment.
 
-    Higher is better; ~25-35 for well-aligned pairs.
+    Higher is better; ~25-35 for well-aligned pairs (the standard
+    cosine-similarity x 100 convention).
+
+    Engine priority:
+      1. ``clip_model`` supplied -- your own CLIP model (any object with
+         ``encode_image`` / ``encode_text``); give it a ``clip_processor``
+         too if you have one, otherwise the default one tokenizes.
+      2. ``transformers`` installed -- a real pretrained CLIP
+         (``model_name``, weights from the HF hub, cached in-process).
+      3. Otherwise -- the approximate pixel-stat proxy, unchanged. With
+         ``strict=True`` step 3 raises instead of approximating.
+
+    The engine actually used is recorded in ``clip_score.last_engine``
+    ("user-model" / "transformers:<name>" / "approximate-fallback").
 
     Args:
         images: (N, C, H, W) array of images
         texts: list of N text descriptions
-        clip_model: optional CLIP model (default: use pixel-text similarity)
+        clip_model: optional CLIP model (default: load a real one)
+        clip_processor: optional matching processor for ``clip_model``
+        model_name: HF model to lazy-load when transformers is available
+        strict: refuse the approximate fallback (raise ImportError)
     """
+    if len(images) != len(texts):
+        raise ValueError("images and texts must have same length")
+
     if clip_model is not None:
-        # Use real CLIP
-        import torch
+        import torch  # real-CLIP paths need torch tensors
+        clip_score.last_engine = "user-model"
+        if clip_processor is None:
+            _, clip_processor = _load_clip(model_name)
+        inputs = clip_processor(text=list(texts),
+                                images=[_as_hwc(im) for im in images],
+                                return_tensors="pt", padding=True)
         with torch.no_grad():
-            img_feats = clip_model.encode_image(torch.from_numpy(images).float())
-            txt_feats = clip_model.encode_text(texts)
+            img_feats = clip_model.get_image_features(pixel_values=inputs["pixel_values"])
+            txt_feats = clip_model.get_text_features(
+                input_ids=inputs["input_ids"],
+                attention_mask=inputs.get("attention_mask"))
+        img_feats = img_feats / img_feats.norm(dim=-1, keepdim=True)
+        txt_feats = txt_feats / txt_feats.norm(dim=-1, keepdim=True)
+        return float((img_feats * txt_feats).sum(-1).mean().item() * 100.0)
+
+    if strict or _transformers_available():
+        try:
+            model, processor = _load_clip(model_name)
+        except ImportError:
+            if strict:
+                raise
+            clip_score.last_engine = "approximate-fallback"
+        else:
+            import torch  # real-CLIP paths need torch tensors
+            clip_score.last_engine = f"transformers:{model_name}"
+            inputs = processor(text=list(texts),
+                               images=[_as_hwc(im) for im in images],
+                               return_tensors="pt", padding=True)
+            with torch.no_grad():
+                img_feats = model.get_image_features(
+                    pixel_values=inputs["pixel_values"])
+                txt_feats = model.get_text_features(
+                    input_ids=inputs["input_ids"],
+                    attention_mask=inputs.get("attention_mask"))
             img_feats = img_feats / img_feats.norm(dim=-1, keepdim=True)
             txt_feats = txt_feats / txt_feats.norm(dim=-1, keepdim=True)
-            return float((img_feats * txt_feats).sum(-1).mean().item())
-    # Simplified: hash text → vector, compare to image stats
+            return float((img_feats * txt_feats).sum(-1).mean().item() * 100.0)
+    else:
+        clip_score.last_engine = "approximate-fallback"
+
+    # Approximate fallback: hash text -> vector, compare to image stats.
     images = np.asarray(images, dtype=np.float32)
     n = len(images)
-    if n != len(texts):
-        raise ValueError("images and texts must have same length")
-    # Text → bag-of-words vector (simplified)
+    # Text -> bag-of-words vector (simplified)
     vocab = {}
     text_vecs = []
     for t in texts:
@@ -335,12 +435,29 @@ def clip_score(images, texts, clip_model=None) -> float:
         text_vecs.append(v)
     text_vecs = np.array(text_vecs)
     text_vecs = text_vecs / (np.linalg.norm(text_vecs, axis=1, keepdims=True) + 1e-8)
-    # Image → mean color vector
+    # Image -> mean color vector
     img_vecs = images.reshape(n, -1).mean(1)  # (N,)
     img_vecs = (img_vecs - img_vecs.min()) / (img_vecs.max() - img_vecs.min() + 1e-8)
     # Score: correlation between text complexity and image brightness
-    # (placeholder; real CLIP uses learned embeddings)
-    return float(np.abs(np.corrcoef(text_vecs.sum(1), img_vecs)[0, 1]))
+    # (approximate proxy -- a real CLIP model is used whenever transformers
+    # is installed; see the engine priority in the docstring)
+    tx = text_vecs.sum(1)
+    if np.std(tx) < 1e-12 or np.std(img_vecs) < 1e-12:
+        # Degenerate inputs (e.g. all texts have the same word count, or all
+        # images have the same mean brightness): nothing to correlate.
+        return 0.0
+    return float(np.abs(np.corrcoef(tx, img_vecs)[0, 1]))
+
+
+clip_score.last_engine = "approximate-fallback"
+
+
+def _transformers_available() -> bool:
+    try:
+        import transformers  # noqa: F401
+        return True
+    except ImportError:
+        return False
 
 
 # =====================================================================

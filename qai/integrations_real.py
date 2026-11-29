@@ -129,43 +129,55 @@ class HuggingFaceDataset:
 # FAISS integration (real)
 # ============================================================================
 class RealFAISSIndex:
-    """Real FAISS vector search index."""
+    """Real FAISS vector search index -- thin delegate of qai.integrations.FAISSIndex.
+
+    Since v1.8.13 there is ONE FAISS implementation: ``qai.integrations.FAISSIndex``
+    (real faiss when installed, numpy brute-force fallback, save/load, and the
+    ``index_type`` flat/ivf choice). This class keeps its historical name and
+    constructor but carries no search code of its own -- every call delegates.
+    """
     def __init__(self, dim: int = 768, index_type: str = "flat"):
+        from .integrations import FAISSIndex  # the one implementation
+        self._idx = FAISSIndex(dim=dim, index_type=index_type)
         self.dim = dim
         self.index_type = index_type
-        self.faiss = _try_import("faiss")
-        self.index = None
-        self._ids: List[str] = []
+
+    @property
+    def faiss(self):
+        """The faiss module when available (None on the numpy fallback)."""
+        return self._idx._faiss
+
+    @property
+    def index(self):
+        """The raw faiss index when available (None on the numpy fallback)."""
+        return self._idx._index
 
     def is_available(self) -> bool:
-        return self.faiss is not None
+        return self._idx.is_available()
 
     def build(self) -> "RealFAISSIndex":
+        """Compatibility no-op: the underlying index is built lazily on add().
+
+        Raises ImportError (honest) when faiss is not installed -- the old
+        behavior -- even though the numpy fallback could serve instead:
+        this class's contract has always been "real faiss or nothing".
+        """
         if not self.is_available():
             raise ImportError("faiss not installed; pip install faiss-cpu")
-        if self.index_type == "flat":
-            self.index = self.faiss.IndexFlatIP(self.dim)
-        elif self.index_type == "ivf":
-            quantizer = self.faiss.IndexFlatIP(self.dim)
-            self.index = self.faiss.IndexIVFFlat(quantizer, self.dim, 100)
-        else:
-            self.index = self.faiss.IndexFlatIP(self.dim)
         return self
 
     def add(self, ids: List[str], vectors: np.ndarray) -> None:
-        if self.index is None:
-            self.build()
-        vectors = np.asarray(vectors, dtype=np.float32)
-        self.index.add(vectors)
-        self._ids.extend(ids)
+        self._idx.add(ids, vectors)
 
     def search(self, query: np.ndarray, top_k: int = 5) -> List[Tuple[str, float]]:
-        if self.index is None:
-            return []
-        query = np.asarray(query, dtype=np.float32).reshape(1, -1)
-        scores, indices = self.index.search(query, top_k)
-        return [(self._ids[i], float(s)) for s, i in zip(scores[0], indices[0])
-                 if i >= 0 and i < len(self._ids)]
+        return self._idx.search(query, top_k=top_k)
+
+    def save(self, path: str) -> str:
+        return self._idx.save(path)
+
+    def load(self, path: str) -> "RealFAISSIndex":
+        self._idx.load(path)
+        return self
 
 
 # ============================================================================

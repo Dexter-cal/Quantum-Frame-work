@@ -392,18 +392,46 @@ def load_gguf(path: str):
     return import_model(path, format="gguf")
 
 
-def save_exl2(model, path: str, bits_per_weight: float = 4.0):
+def save_exl2(model_or_dir, path: str, bits_per_weight: float = 4.0,
+              *, exllamav2_repo: str = None, extra_args: list = None):
     """Save a model in EXL2 format (mixed-precision quantization).
 
     EXL2 allows variable bits per weight -- some layers use 4-bit, others
     use 3 or 5 -- to hit a target average while maximizing quality.
 
-    Honesty note: qai has NO native EXL2 writer. The old "fallback" wrote a
-    counterfeit binary file that carried GGUF magic bytes under an EXL2
-    name -- exllamav2 could not read it, and neither could anything else.
-    qai now refuses to fake it: without exllamav2 you get an ImportError
-    that points at the working GGUF alternative.
+    How it really works (v1.8.13): EXL2 files can only be produced by
+    exllamav2's own conversion pipeline -- the pip package ships the
+    *runtime*, not a writer API. So this function orchestrates the official
+    ``convert.py`` from an exllamav2 repo checkout as a subprocess, instead
+    of re-implementing the binary format (the pre-v1.8.9 "fallback" wrote
+    GGUF-magic bytes under an EXL2 name; qai will not counterfeit again).
+
+    Args:
+        model_or_dir:    Path to an HF-format source directory (``config.json``
+                         + ``*.safetensors`` + tokenizer files). EXL2
+                         quantizes transformer LLMs (Llama, Mistral, ...);
+                         qai/sklearn/numpy models have no EXL2 form.
+        path:            Output directory for the quantized model (EXL2 is a
+                         directory of files, not a single file).
+        bits_per_weight: Target average bits per weight (e.g. 2.0-8.0).
+        exllamav2_repo:  Path to an exllamav2 repo checkout containing
+                         ``convert.py``. Falls back to the ``EXLLAMAV2_REPO``
+                         environment variable, then ``./exllamav2`` or
+                         ``../exllamav2``.
+        extra_args:      Extra CLI flags forwarded verbatim to convert.py.
+
+    Returns:
+        The output directory path (same as ``path``).
+
+    Raises:
+        ImportError:  exllamav2 (the library) is not installed.
+        TypeError:    ``model_or_dir`` is not an HF-format model directory.
+        FileNotFoundError: no exllamav2 repo checkout with convert.py found.
+        RuntimeError: the conversion subprocess failed (its stderr is
+                      included in the message).
     """
+    # 1. The library check comes first: without exllamav2 nothing below can
+    #    run (and the ImportError names the working GGUF alternative).
     try:
         import exllamav2  # noqa: F401
     except ImportError:
@@ -415,9 +443,82 @@ def save_exl2(model, path: str, bits_per_weight: float = 4.0):
             "EXL2 name, which no tool could read.\n"
             "  FIX: pip install exllamav2 -- or use save_gguf() for a valid "
             "GGUF container that llama.cpp tooling reads.")
-    raise NotImplementedError(
-        "qai does not wrap exllamav2's writer yet. Use save_gguf() for a "
-        "valid GGUF container, or drive exllamav2 directly.")
+
+    # 2. The source must be an HF-format model directory.
+    import os as _os
+    src = str(model_or_dir) if isinstance(model_or_dir, (str, _os.PathLike)) \
+        else None
+    if src is None or not _os.path.isdir(src) \
+            or not _os.path.isfile(_os.path.join(src, "config.json")):
+        got = (f"directory {src!r}" if src else type(model_or_dir).__name__)
+        raise TypeError(
+            f"[qai.quantization] save_exl2 needs an HF-format source model "
+            f"directory (with config.json), got {got}.\n"
+            "  WHAT: EXL2 quantizes transformer LLMs (Llama, Mistral, ...) "
+            "from their HF source layout.\n"
+            "  WHY: qai/sklearn/numpy models have no transformer weights "
+            "for exllamav2 to quantize -- refusing rather than faking it.\n"
+            "  FIX: pass the path of an HF model directory (config.json + "
+            "*.safetensors + tokenizer files).")
+
+    # 3. Locate the official converter (not shipped in the pip package).
+    repo = exllamav2_repo or os.environ.get("EXLLAMAV2_REPO")
+    candidates = []
+    if repo:
+        candidates.append(str(repo))
+    candidates += [_os.path.join(os.getcwd(), "exllamav2"),
+                   _os.path.join(os.getcwd(), "..", "exllamav2")]
+    convert_py = None
+    for cand in candidates:
+        cand_convert = _os.path.join(cand, "convert.py")
+        if _os.path.isfile(cand_convert):
+            convert_py = cand_convert
+            break
+    if convert_py is None:
+        raise FileNotFoundError(
+            "[qai.quantization] no exllamav2 repo checkout found -- cannot "
+            "run the official converter.\n"
+            "  WHAT: EXL2 files are produced by exllamav2's own convert.py "
+            "(the pip package has no writer API).\n"
+            "  WHY: re-implementing the EXL2 binary layout is how the old "
+            "counterfeit fallback was born.\n"
+            "  FIX: git clone https://github.com/turboderp/exllamav2 and "
+            "pass its path via exllamav2_repo=... or the EXLLAMAV2_REPO "
+            f"environment variable. Tried: {candidates}")
+
+    # 4. Run the conversion: -i source, -o scratch dir, -cf final output,
+    #    -b target bits per weight (documented convert.py flags).
+    out_dir = str(path)
+    if out_dir.endswith(".exl2") and not _os.path.exists(out_dir):
+        _os.makedirs(out_dir, exist_ok=True)  # ".exl2" treated as dir name
+    _os.makedirs(out_dir, exist_ok=True)
+    work_dir = _os.path.join(out_dir + ".work")
+    import shutil
+    import subprocess
+    import sys
+    if _os.path.isdir(work_dir):
+        shutil.rmtree(work_dir)
+    cmd = [sys.executable, convert_py, "-i", src, "-o", work_dir,
+           "-cf", out_dir, "-b", str(bits_per_weight)]
+    if extra_args:
+        cmd += [str(a) for a in extra_args]
+    proc = subprocess.run(cmd, capture_output=True, text=True)
+    if proc.returncode != 0:
+        tail = "\n".join((proc.stderr or proc.stdout or "").strip().splitlines()[-12:])
+        shutil.rmtree(work_dir, ignore_errors=True)
+        raise RuntimeError(
+            f"[qai.quantization] exllamav2 convert.py failed (exit "
+            f"{proc.returncode}):\n{tail}")
+    shutil.rmtree(work_dir, ignore_errors=True)
+
+    # 5. Verify the output really got written.
+    if not any(f.endswith(".safetensors")
+               for f in _os.listdir(out_dir) if _os.path.isfile(
+                   _os.path.join(out_dir, f))):
+        raise RuntimeError(
+            f"[qai.quantization] convert.py reported success but {out_dir!r} "
+            f"contains no .safetensors output -- refusing to claim success.")
+    return out_dir
 
 
 __all__ = ["QuantizationConfig", "quantize_dynamic", "quantize_static",
