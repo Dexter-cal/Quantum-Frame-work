@@ -60,6 +60,7 @@ def _read_all(path):
 # ---------------------------------------------------------------------------
 
 def test_to_gguf_writes_real_gguf_file(tmp_path):
+    pytest.importorskip("gguf")
     p = formats.to_gguf(_dict_model(), str(tmp_path / "m.gguf"))
     assert p.endswith("m.gguf")
     with open(p, "rb") as f:
@@ -67,6 +68,7 @@ def test_to_gguf_writes_real_gguf_file(tmp_path):
 
 
 def test_to_gguf_no_side_safetensors_file(tmp_path):
+    pytest.importorskip("gguf")
     # The old stub saved a side .safetensors file before raising.
     out = tmp_path / "m"
     formats.to_gguf(_dict_model(), str(out) + ".gguf")
@@ -75,6 +77,7 @@ def test_to_gguf_no_side_safetensors_file(tmp_path):
 
 
 def test_load_returns_same_tensors(tmp_path):
+    pytest.importorskip("gguf")
     model = _dict_model()
     p = formats.to_gguf(model, str(tmp_path / "m.gguf"))
     back = formats.UniversalConverter._load(p, ".gguf")
@@ -85,6 +88,7 @@ def test_load_returns_same_tensors(tmp_path):
 
 
 def test_import_model_detects_gguf_by_suffix(tmp_path):
+    pytest.importorskip("gguf")
     model = _dict_model()
     p = formats.to_gguf(model, str(tmp_path / "m.gguf"))
     back = import_model(p)  # no format= argument
@@ -92,6 +96,7 @@ def test_import_model_detects_gguf_by_suffix(tmp_path):
 
 
 def test_convert_npz_to_gguf_end_to_end(tmp_path):
+    pytest.importorskip("gguf")
     # The docstring example: convert between formats, into GGUF.
     model = _dict_model()
     src = tmp_path / "in.npz"
@@ -104,6 +109,7 @@ def test_convert_npz_to_gguf_end_to_end(tmp_path):
 
 
 def test_convert_gguf_to_npz_end_to_end(tmp_path):
+    pytest.importorskip("gguf")
     # ...and out of GGUF again (the load side used to NotImplementedError).
     model = _dict_model()
     gg = tmp_path / "m.gguf"
@@ -116,6 +122,7 @@ def test_convert_gguf_to_npz_end_to_end(tmp_path):
 
 
 def test_save_direct_gguf_branch(tmp_path):
+    pytest.importorskip("gguf")
     # UniversalConverter._save now has an actual .gguf branch.
     p = formats.UniversalConverter._save(_dict_model(), str(tmp_path / "m.gguf"), ".gguf")
     with open(p, "rb") as f:
@@ -127,6 +134,7 @@ def test_save_direct_gguf_branch(tmp_path):
 # ---------------------------------------------------------------------------
 
 def test_custom_metadata_all_types_roundtrip(tmp_path):
+    pytest.importorskip("gguf")
     model = _dict_model()
     p = tmp_path / "meta.gguf"
     with pytest.warns(UserWarning, match="empty"):
@@ -148,6 +156,7 @@ def test_custom_metadata_all_types_roundtrip(tmp_path):
 
 
 def test_automatic_metadata_present(tmp_path):
+    pytest.importorskip("gguf")
     p = tmp_path / "auto.gguf"
     GGUFExporter().export(_dict_model(), str(p))
     kv, _ = _read_all(p)
@@ -156,6 +165,7 @@ def test_automatic_metadata_present(tmp_path):
 
 
 def test_model_name_defaults_are_sensible(tmp_path):
+    pytest.importorskip("gguf")
     class TinyNet:
         def __init__(self):
             self.dense_w = np.ones((2, 2), dtype=np.float32)
@@ -172,6 +182,7 @@ def test_model_name_defaults_are_sensible(tmp_path):
 
 
 def test_quantization_recorded_honestly(tmp_path):
+    pytest.importorskip("gguf")
     p = formats.to_gguf(_dict_model(), str(tmp_path / "q.gguf"), quantization="Q4_K_M")
     kv, tensors = _read_all(p)
     assert kv["qai.quantization_requested"] == "Q4_K_M"
@@ -181,6 +192,7 @@ def test_quantization_recorded_honestly(tmp_path):
 
 
 def test_block_type_kwarg_backward_compatible(tmp_path):
+    pytest.importorskip("gguf")
     # The old writer called GGUFWriter.add_block_type (a method that no
     # longer exists) -- every export crashed. The kwarg survives as metadata.
     p = tmp_path / "bt.gguf"
@@ -190,6 +202,7 @@ def test_block_type_kwarg_backward_compatible(tmp_path):
 
 
 def test_int_weights_exported_as_float32(tmp_path):
+    pytest.importorskip("gguf")
     p = tmp_path / "ints.gguf"
     GGUFExporter().export({"iw": np.arange(6).reshape(2, 3)}, str(p))
     _, tensors = _read_all(p)
@@ -198,6 +211,7 @@ def test_int_weights_exported_as_float32(tmp_path):
 
 
 def test_empty_weights_rejected(tmp_path):
+    pytest.importorskip("gguf")
     with pytest.raises(ValueError, match="no extractable weights"):
         GGUFExporter().export({}, str(tmp_path / "e.gguf"))
 
@@ -225,6 +239,9 @@ def test_missing_gguf_package_honest_error_writer(tmp_path, monkeypatch):
 
 
 def test_missing_gguf_package_honest_error_reader(tmp_path, monkeypatch):
+    # Needs gguf installed for the WRITE step (the test then simulates
+    # gguf-missing for the READ step).
+    pytest.importorskip("gguf")
     p = formats.to_gguf(_dict_model(), str(tmp_path / "m.gguf"))
     monkeypatch.setitem(sys.modules, "gguf", None)
     with pytest.raises(ImportError, match="pip install gguf"):
@@ -280,6 +297,7 @@ def test_formats_registry_still_advertises_gguf():
 # ---------------------------------------------------------------------------
 
 def test_save_gguf_writes_real_gguf(tmp_path):
+    pytest.importorskip("gguf")
     # qai.save_gguf used to write a counterfeit binary layout that carried
     # GGUF magic bytes but which NO tool could read (and it crashed with
     # NameError without torch). It now delegates to the canonical writer.
@@ -294,12 +312,14 @@ def test_save_gguf_writes_real_gguf(tmp_path):
 
 
 def test_save_gguf_appends_suffix(tmp_path):
+    pytest.importorskip("gguf")
     from qai.quantization import save_gguf
     p = save_gguf(_dict_model(), str(tmp_path / "noext"))
     assert p.endswith(".gguf") and os.path.exists(p)
 
 
 def test_save_gguf_f16_stored_natively(tmp_path):
+    pytest.importorskip("gguf")
     from qai.quantization import save_gguf
     p = save_gguf({"w": np.full((2, 2), 0.5, np.float32)},
                   str(tmp_path / "f16.gguf"), quantization="f16")
@@ -309,6 +329,7 @@ def test_save_gguf_f16_stored_natively(tmp_path):
 
 
 def test_save_gguf_kquant_honest_metadata(tmp_path):
+    pytest.importorskip("gguf")
     from qai.quantization import save_gguf
     p = save_gguf({"w": np.ones((2, 2), np.float32)},
                   str(tmp_path / "q4.gguf"), quantization="q4_k_m")
@@ -318,6 +339,7 @@ def test_save_gguf_kquant_honest_metadata(tmp_path):
 
 
 def test_load_gguf_reads_real_gguf(tmp_path):
+    pytest.importorskip("gguf")
     from qai.quantization import save_gguf, load_gguf
     model = _dict_model()
     p = save_gguf(model, str(tmp_path / "m.gguf"))
@@ -327,6 +349,7 @@ def test_load_gguf_reads_real_gguf(tmp_path):
 
 
 def test_load_gguf_rejects_counterfeit_legacy_files(tmp_path):
+    pytest.importorskip("gguf")
     # A file with the OLD counterfeit layout (magic bytes + invented header)
     # is not a GGUF file; the real parser says so instead of mis-parsing.
     import struct
@@ -353,6 +376,7 @@ def test_save_exl2_refuses_to_fake(tmp_path):
 
 def test_model_save_gguf_returns_real_gguf(tmp_path):
     # The documented guide path: m.save("model.gguf", format="gguf").
+    pytest.importorskip("gguf")
     pytest.importorskip("sklearn")
     import qai
     m = qai.Model(technique_name="ridge")

@@ -14,6 +14,14 @@ from qai.mcp import (
 )
 
 
+def _flask_available():
+    try:
+        import flask  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
 class TestJsonRpcProtocol(unittest.TestCase):
     def test_request_from_dict(self):
         req = JsonRpcRequest.from_dict({
@@ -524,6 +532,11 @@ class TestAuditLog(unittest.TestCase):
 
 class TestHttpTransport(unittest.TestCase):
     def setUp(self):
+        # All four tests in this class call server.build_http_app(),
+        # which requires Flask. Skip the whole class when Flask is
+        # missing rather than reporting 4 false failures.
+        if not _flask_available():
+            self.skipTest("Flask not installed -- HTTP transport tests require it")
         self.server = create_server(tools=[CalculatorTool()])
 
     def test_build_http_app(self):

@@ -3,8 +3,22 @@ import sys, os, unittest, tempfile
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import numpy as np
+import pytest
 import qai
 from qai.techniques import CNN
+
+# Every test in this file builds a CNN, which requires PyTorch.
+# Skip the whole module honestly when torch is missing. (Using
+# pytestmark rather than pytest.importorskip so that pytest exits 0
+# -- all-skipped -- rather than 5 -- no-tests-collected.)
+try:
+    import torch  # noqa: F401
+    _TORCH_AVAILABLE = True
+except Exception:
+    _TORCH_AVAILABLE = False
+
+pytestmark = pytest.mark.skipif(not _TORCH_AVAILABLE,
+                                reason="torch not installed -- CNN tests require it")
 
 
 def _make_synthetic_data(n=40, h=16, w=16, n_classes=3, in_channels=1, seed=0):

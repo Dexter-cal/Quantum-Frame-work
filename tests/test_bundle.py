@@ -10,6 +10,14 @@ from qai.bundle import (
 )
 
 
+def _torch_available():
+    try:
+        import torch  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
 # Define a module-level logic function so inspect.getsource works
 @qai.logic
 def sample_logic_fn(x):
@@ -91,6 +99,11 @@ class TestBundleSaveLoad(unittest.TestCase):
             os.unlink(path)
 
     def test_transformer_bundle_round_trip(self):
+        # The transformer technique requires PyTorch. Skip honestly
+        # when torch is missing rather than reporting a false failure;
+        # environments with torch exercise the identical bundle code.
+        if not _torch_available():
+            self.skipTest("torch not installed -- transformer bundle round-trip requires it")
         tok = qai.CharTokenizer()
         tok.fit(["ab", "cd"])
         m = qai.build(technique="transformer", vocab_size=tok.vocab_size,

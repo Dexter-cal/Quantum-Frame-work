@@ -5,6 +5,19 @@ import numpy as np
 import qai
 
 
+def _torch_available():
+    try:
+        import torch  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+_TORCH_REQUIRED = unittest.skipUnless(
+    _torch_available(), "torch not installed -- this class needs a torch-based technique")
+
+
+@_TORCH_REQUIRED
 class TestMamba(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -50,6 +63,7 @@ class TestMamba(unittest.TestCase):
         self.assertIn("mamba", _REGISTRY)
 
 
+@_TORCH_REQUIRED
 class TestRAGPipeline(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -88,6 +102,7 @@ class TestRAGPipeline(unittest.TestCase):
         self.assertGreater(len(rag.query_log()), 0)
 
 
+@_TORCH_REQUIRED
 class TestKnowledgeDistillation(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -192,6 +207,8 @@ class TestIntegration(unittest.TestCase):
 
     def test_rag_with_memory_integration(self):
         """RAG uses qai.memory.RetrievalMemory internally."""
+        if not _torch_available():
+            self.skipTest("torch not installed -- RAG pipeline uses mamba")
         tok = qai.CharTokenizer()
         tok.fit(["hello world"])
         model = qai.build(technique="mamba", vocab_size=tok.vocab_size,

@@ -3,8 +3,20 @@ import sys, os, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 
 import numpy as np
+import pytest
 import qai
 from qai.techniques import RNN, LSTM, GRU, Seq2Seq
+
+# Every test in this file builds a torch-based RNN variant.
+# Skip the whole module honestly when torch is missing.
+try:
+    import torch  # noqa: F401
+    _TORCH_AVAILABLE = True
+except Exception:
+    _TORCH_AVAILABLE = False
+
+pytestmark = pytest.mark.skipif(not _TORCH_AVAILABLE,
+                                reason="torch not installed -- RNN tests require it")
 
 
 CORPUS = [

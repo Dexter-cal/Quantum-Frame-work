@@ -5,6 +5,23 @@ import numpy as np
 import qai
 from fixtures_huggingface_iris import load as load_hf_iris
 
+
+def _flask_available():
+    try:
+        import flask  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+# The whole file exercises qai.build_flask_app(), which requires Flask.
+# Skip honestly when Flask is missing rather than crashing at import
+# time on the first build_flask_app() call.
+if not _flask_available():
+    print("SKIP: Flask not installed -- test_serve requires it")
+    sys.exit(0)
+
+
 np.random.seed(42)
 
 print("=" * 60)

@@ -702,6 +702,13 @@ def test_pipeline_builder_missing_dep():
 # 28. AutoTrainTarget (with best_score_ + epochs_trained)
 # =====================================================================
 def test_auto_train_target():
+    # Builds a neural_network, which requires PyTorch. Skip honestly
+    # when torch is missing rather than reporting a false failure.
+    try:
+        import torch  # noqa: F401
+    except Exception:
+        print("  AutoTrainTarget: SKIPPED (torch not installed)")
+        return
     X, y = _make_classification_data(60)
     m = qai.build(technique="neural_network", hidden_dim=16, epochs=3, lr=0.05)
     target = qai.AutoTrainTarget(target_metric="accuracy", target_value=0.5,
@@ -857,7 +864,11 @@ def test_model_monitor():
 def test_data_augmentor_tabular():
     X = np.random.randn(20, 4).astype(np.float32)
     y = np.array([0, 1] * 10)
-    aug = qai.DataAugmentor(mode="tabular")
+    # NOTE: qai.DataAugmentor (from qai.creative_tools) is a different,
+    # simpler class. The DataAugmentor with mode=/add()/transform() lives
+    # in qai.data_augmentor. The test exercises the latter.
+    from qai.data_augmentor import DataAugmentor
+    aug = DataAugmentor(mode="tabular")
     aug.add("jitter", noise_std=0.05)
     aug.add("mixup", alpha=0.2)
     X_aug, y_aug = aug.transform(X, y, n_copies=2)
@@ -872,7 +883,8 @@ def test_data_augmentor_tabular():
 # =====================================================================
 def test_data_augmentor_image():
     imgs = np.random.rand(10, 1, 16, 16).astype(np.float32)
-    aug = qai.DataAugmentor(mode="image")
+    from qai.data_augmentor import DataAugmentor
+    aug = DataAugmentor(mode="image")
     aug.add("flip_horizontal", prob=0.5)
     aug.add("brightness", factor_range=(0.8, 1.2))
     aug.add("noise", noise_std=0.01)

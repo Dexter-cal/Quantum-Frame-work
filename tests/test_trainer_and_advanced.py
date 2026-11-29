@@ -7,6 +7,22 @@ import warnings; warnings.filterwarnings('ignore')
 import numpy as np
 import qai
 
+
+def _torch_available():
+    try:
+        import torch  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
+# Every test in this file builds a torch-based technique (neural_network,
+# transformer, etc.). Skip honestly when torch is missing rather than
+# crashing at import time on the first qai.build(technique="neural_network").
+if not _torch_available():
+    print("SKIP: torch not installed -- test_trainer_and_advanced requires it")
+    sys.exit(0)
+
 print("=" * 70)
 print("TEST 1: Trainer on torch-based model (neural_network)")
 print("=" * 70)

@@ -20,6 +20,14 @@ import numpy as np
 import qai
 
 
+def _torch_available():
+    try:
+        import torch  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
 class TestEndToEndWorkflow(unittest.TestCase):
     """Full end-to-end workflow exercising every major module."""
 
@@ -43,6 +51,8 @@ class TestEndToEndWorkflow(unittest.TestCase):
 
     def test_02_transformer(self):
         """Step 2: Build and train a Transformer."""
+        if not _torch_available():
+            self.skipTest("torch not installed -- transformer e2e step requires it")
         tok = qai.CharTokenizer()
         corpus = ["def add(a, b):", "    return a + b", "def sub(a, b):", "    return a - b"] * 3
         tok.fit(corpus)
@@ -55,6 +65,8 @@ class TestEndToEndWorkflow(unittest.TestCase):
 
     def test_03_cnn(self):
         """Step 3: Build and train a CNN."""
+        if not _torch_available():
+            self.skipTest("torch not installed -- cnn e2e step requires it")
         X_img = np.random.randn(30, 8, 8).astype(np.float32)
         y_img = np.random.randint(0, 2, 30)
         model = qai.build(technique="cnn", in_channels=1, n_classes=2,
@@ -110,6 +122,8 @@ class TestEndToEndWorkflow(unittest.TestCase):
 
     def test_08_rag_pipeline(self):
         """Step 8: Use RAG pipeline."""
+        if not _torch_available():
+            self.skipTest("torch not installed -- rag e2e step (mamba) requires it")
         tok = qai.CharTokenizer()
         tok.fit(["hello world"])
         model = qai.build(technique="mamba", vocab_size=tok.vocab_size,

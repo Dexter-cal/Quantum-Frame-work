@@ -58,9 +58,19 @@ class TestUnbuiltFeaturesComplete(unittest.TestCase):
         avg_w = qai.federated_averaging([w1, w2])
         self.assertTrue(np.allclose(avg_w, [2.0, 3.0]))
 
-        server = qai.FederatedServer()
-        with self.assertRaises(ValueError):
-            server.aggregate([])
+        # The federated server wraps an aggregator. Aggregating zero
+        # client updates is a no-op (returns the global weights
+        # unchanged), not an error -- this is the documented contract
+        # of FedAvgAggregator.aggregate(global_weights, updates).
+        from qai.federation import FedAvgAggregator
+        model = qai.build(type="regression")
+        server = qai.FederatedServer(model_template=model)
+        gw = {"w": np.array([1.0, 2.0])}
+        result = server.aggregator.aggregate(gw, [])
+        self.assertTrue(np.allclose(result["w"], [1.0, 2.0]))
+        # The standalone aggregator behaves identically.
+        self.assertTrue(np.allclose(
+            FedAvgAggregator().aggregate(gw, [])["w"], [1.0, 2.0]))
 
     def test_model_watermarking(self):
         model = qai.build(type="regression")

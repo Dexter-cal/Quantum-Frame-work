@@ -158,6 +158,22 @@ class ModelOutput:
         self._limit_n = n
         return self
 
+    @property
+    def value(self) -> Any:
+        """The raw underlying prediction value (or ``None`` before any
+        ``predict()`` has run).
+
+        Read-only — returns the value the model produced, untouched by
+        any chainable transform (``format`` / ``redact`` / ``mask`` /
+        ``filter`` / ``sort`` / ``limit``). Use this when you want the
+        programmatic result; use ``str(result)`` (or ``result.format(...)``
+        then ``str``) when you want the formatted, transformed rendering.
+
+        The model already snapshots the value before wrapping it, so
+        mutating the returned object does not corrupt subsequent calls.
+        """
+        return self._data
+
     def keys(self) -> List[str]:
         """List available keys in the output."""
         if isinstance(self._data, dict):

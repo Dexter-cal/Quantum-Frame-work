@@ -1,6 +1,19 @@
 import unittest
 import numpy as np
+import pytest
 import qai
+
+# Every test in this file builds a neural_network, which requires PyTorch.
+# Skip the whole module honestly when torch is missing.
+try:
+    import torch  # noqa: F401
+    _TORCH_AVAILABLE = True
+except Exception:
+    _TORCH_AVAILABLE = False
+
+pytestmark = pytest.mark.skipif(not _TORCH_AVAILABLE,
+                                reason="torch not installed -- neural_network tests require it")
+
 
 class TestNeuralNetworkPyTorch(unittest.TestCase):
     def test_neural_network_classification_happy_path(self):

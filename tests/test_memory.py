@@ -10,6 +10,14 @@ from qai.memory import (
 )
 
 
+def _torch_available():
+    try:
+        import torch  # noqa: F401
+        return True
+    except Exception:
+        return False
+
+
 class TestEmbeddingFunctions(unittest.TestCase):
     def test_hash_embedding_deterministic(self):
         v1 = hash_embedding("hello world", dim=64)
@@ -283,7 +291,9 @@ class TestWeightsMemory(unittest.TestCase):
         self.assertAlmostEqual(original_pred, restored_pred, places=4)
 
     def test_restore_transformer(self):
-        # Tiny transformer test
+        # Tiny transformer test -- requires torch.
+        if not _torch_available():
+            self.skipTest("torch not installed -- transformer restore test requires it")
         tok = qai.CharTokenizer()
         tok.fit(["ab", "cd"])
         m = qai.build(technique="transformer", vocab_size=tok.vocab_size,

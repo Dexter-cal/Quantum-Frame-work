@@ -716,7 +716,24 @@ class Model:
 
     def predict_proba(self, x):
         """Predict class probabilities."""
+        # Same trained-check as predict(): a model that has never been
+        # trained has no probability distribution to return. Without
+        # this guard, the call would fall through to the underlying
+        # sklearn model and raise sklearn.exceptions.NotFittedError --
+        # a different exception type than predict() raises for the same
+        # misuse, breaking the documented contract that both raise
+        # RuntimeError before train().
+        if not self.technique.is_trained():
+            raise RuntimeError(
+                "predict_proba() called before train() -- model has no "
+                "learned weights yet")
+
         tech = self.technique
+        # Prefer the technique's own predict_proba when it has one
+        # (techniques like GMM add trained-checks and input reshaping
+        # that the raw sklearn model does not).
+        if hasattr(tech, "predict_proba") and callable(tech.predict_proba):
+            return tech.predict_proba(x)
         if hasattr(tech, "model") and hasattr(tech.model, "predict_proba"):
             x_arr = np.asarray(x, dtype=float)
             if x_arr.ndim == 1:

@@ -2,8 +2,20 @@
 import sys, os, unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 import numpy as np
+import pytest
 import qai
 from qai.techniques import MixtureOfExperts, GNN
+
+# Every test in this file builds a torch-based technique (MoE / GNN).
+# Skip the whole module honestly when torch is missing.
+try:
+    import torch  # noqa: F401
+    _TORCH_AVAILABLE = True
+except Exception:
+    _TORCH_AVAILABLE = False
+
+pytestmark = pytest.mark.skipif(not _TORCH_AVAILABLE,
+                                reason="torch not installed -- MoE/GNN tests require it")
 
 X = np.random.RandomState(42).randn(100, 8).astype(np.float32)
 y = np.random.RandomState(42).randint(0, 3, 100)
