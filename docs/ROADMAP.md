@@ -1,8 +1,8 @@
 # QAI Framework — Development Roadmap
 
 *Created: 2026-11-12*
-*Last Updated: 2026-11-26*
-*Current Version: v1.8.0 — "Distributed ML & Versioning"*
+*Last Updated: 2026-11-30*
+*Current Version: v1.8.15 — "Real Environment"*
 
 > See also: [README](../README.md) · [Tutorial](TUTORIAL.md) · [Implementation Status](UNBUILT_FEATURES.md) · [Changelog](../CHANGELOG.md)
 

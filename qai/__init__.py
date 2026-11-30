@@ -1213,4 +1213,3 @@ __all__ = [
     "BenchmarkSuite", "SuiteReport", "Leaderboard", "list_benchmarks",
     "benchmark_info",
 ]
-__version__ = "1.8.13"
