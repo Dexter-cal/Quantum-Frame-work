@@ -5,6 +5,84 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.15 (2026-11-30) — "Real Environment"
+
+v1.8.14 made the test runner honest — but ~200 tests were still
+skipped because the developing sandbox had no torch / Flask / gguf /
+pyarrow / transformers / faiss installed. This release installs those
+dependencies for real and exercises the previously-skipped paths.
+Three real bugs surfaced immediately (one dtype mismatch, one
+transformers 5.x API change, one FAISS save/load data loss) — all
+fixed here.
+
+**Result: 99/99 test files PASS** with all deps installed, and the
+~200 previously-skipped tests now run for real.
+
+### Fixed — `qai.gpu.conv2d()` torch-path dtype mismatch (real bug)
+- When torch was installed, the torch path of `conv2d()` preserved the
+  input dtype (float64), while the numpy fallback explicitly cast to
+  float32. A float64 input thus yielded a float64 output on the torch
+  path but a float32 output on the numpy path — the two paths
+  disagreed on dtype, a real bug that only surfaced when torch was
+  installed (the developing sandbox that wrote the numpy fallback had
+  no torch, so the contract was only ever exercised on one side).
+  Now the torch path also casts inputs to float32 before the conv2d
+  call, matching the numpy fallback's documented behavior. Enforced
+  by `tests/test_gpu_conv2d.py::test_output_dtype_float32` (was
+  failing before, now passes).
+
+### Fixed — `qai.clip_score()` transformers 5.x compatibility (real bug)
+- transformers 5.x changed `CLIPModel.get_image_features()` /
+  `get_text_features()` to return a `BaseModelOutputWithPooling`
+  object instead of a raw tensor (transformers 4.x returned a tensor
+  directly). The code called `.norm()` on the result, which raised
+  `AttributeError: 'BaseModelOutputWithPooling' object has no
+  attribute 'norm'`. A new `_clip_features_to_tensor()` helper now
+  duck-types the result: if it has a callable `.norm` it's a tensor
+  (use directly); otherwise extract `.image_embeds` /
+  `.text_embeds` / `.pooler_output` / `.last_hidden_state` (whichever
+  is a tensor). This works across transformers 4.x and 5.x without
+  importing torch (which may be a fake module in tests). Enforced by
+  `tests/test_clip_score.py` (was failing with transformers 5.24.1,
+  now passes).
+
+### Fixed — `qai.FAISSIndex` save/load data loss + IVF nlist (real bugs)
+- **Save/load data loss**: when faiss was installed, `save()` wrote
+  only the faiss index (via `faiss.write_index`) and `load()` read
+  only the faiss index — but the user-facing string `_ids` list was
+  never persisted. After a save/load round-trip, `self._ids` was
+  empty while `self._index` had vectors, so `search()` returned faiss
+  indices that didn't map to any ids → `IndexError: list index out of
+  range`. Now `save()` also writes a sidecar `.ids.json` file, and
+  `load()` reads it back. (The numpy fallback was already correct —
+  it stored ids inside the `.npz` file.)
+- **Path inconsistency**: the numpy fallback saved to `path.npz`
+  (np.savez appends `.npz`) but the faiss path saved to `path`
+  (no extension). `load(path)` then looked in different places
+  depending on the backend. Now `load()` resolves the `.npz` suffix
+  automatically for the numpy path, and both backends accept the same
+  `save(path)` → `load(path)` round-trip.
+- **IVF nlist too large for small batches**: the IVF index had a
+  hardcoded `nlist=100` (100 clusters), but faiss requires
+  `n_training_points >= nlist`. A test with 6 vectors crashed with
+  `RuntimeError: Number of training points (6) should be at least as
+  large as number of clusters (100)`. Now `nlist` is a constructor
+  parameter (default 100), and `add()` automatically caps it to
+  `max(1, n_vectors)` when the first batch is smaller than nlist,
+  rebuilding the IVF index with the smaller nlist before training.
+
+### Changed — test files updated for the real-deps environment
+- `tests/test_clip_score.py`: the 4 "fallback" tests
+  (`test_fallback_returns_float_in_range`, `test_fallback_engine_recorded`,
+  `test_fallback_nan_bug_fixed`, `test_fallback_constant_images_no_nan`)
+  now monkeypatch `_transformers_available` to return False, forcing
+  the approximate fallback even when transformers is installed (these
+  tests verify the fallback's real behaviour, not the real CLIP engine).
+- `tests/test_faiss_one_impl.py`: `test_save_load_roundtrip_numpy` and
+  `test_delegate_save_load` now use `save(p)` → `load(p)` (same path)
+  instead of `save(p)` → `load(p + ".npz")`, which only worked for
+  the numpy backend.
+
 ## v1.8.14 (2026-11-30) — "Test Hygiene"
 
 The focus list is still empty (no unbuilt features); this release is a

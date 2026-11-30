@@ -77,7 +77,10 @@ def test_save_load_roundtrip_numpy(tmp_path):
     idx.add(["a", "b", "c", "d", "e", "f"], vecs)
     p = str(tmp_path / "idx")
     idx.save(p)
-    fresh = FAISSIndex(dim=4).load(p + ".npz")
+    # Load from the same path used for saving. When faiss is installed
+    # the file is at `p`; when it isn't, np.savez created `p.npz` and
+    # load() resolves it automatically.
+    fresh = FAISSIndex(dim=4).load(p)
     hits = fresh.search(vecs[0], top_k=1)
     assert hits[0][0] == "a"
 
@@ -127,7 +130,9 @@ def test_delegate_save_load(tmp_path):
     r.add(["x", "y"], vecs[:2])
     p = str(tmp_path / "d")
     r.save(p)
-    fresh = RealFAISSIndex(dim=4).load(p + ".npz")
+    # Load from the same path used for saving (works for both faiss and
+    # numpy backends; load() resolves .npz automatically when needed).
+    fresh = RealFAISSIndex(dim=4).load(p)
     assert fresh.search(vecs[0], top_k=1)[0][0] == "x"
 
 

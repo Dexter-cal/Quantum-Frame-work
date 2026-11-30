@@ -347,6 +347,41 @@ def _as_hwc(image: "np.ndarray") -> "np.ndarray":
     return img
 
 
+def _clip_features_to_tensor(feats):
+    """Extract the raw embedding tensor from whatever
+    ``CLIPModel.get_image_features`` / ``get_text_features`` returns.
+
+    transformers 4.x returns a raw tensor; transformers 5.x returns a
+    ``BaseModelOutputWithPooling`` whose ``pooler_output`` is the
+    projected CLIP embedding. Handle both transparently so clip_score
+    works across versions.
+    """
+    # Duck-type: a tensor-like object has a .norm method. This avoids
+    # importing torch (which may be a fake module in tests) and works
+    # with real torch tensors, fake test tensors, and any tensor-like
+    # object. BaseModelOutputWithPooling does NOT have .norm, so it
+    # falls through to the attribute-extraction branch below.
+    if hasattr(feats, "norm") and callable(feats.norm):
+        return feats
+    # transformers 5.x: BaseModelOutputWithPooling
+    for attr in ("image_embeds", "text_embeds", "pooler_output",
+                 "last_hidden_state"):
+        v = getattr(feats, attr, None)
+        if v is not None and hasattr(v, "norm") and callable(v.norm):
+            return v
+    # Dict-like output
+    if isinstance(feats, dict):
+        for k in ("image_embeds", "text_embeds", "pooler_output",
+                  "last_hidden_state"):
+            v = feats.get(k)
+            if v is not None and hasattr(v, "norm") and callable(v.norm):
+                return v
+    raise TypeError(
+        f"Cannot extract embedding tensor from {type(feats).__name__}; "
+        "expected a Tensor or a model-output object with "
+        "image_embeds/text_embeds/pooler_output")
+
+
 def clip_score(images, texts, clip_model=None, clip_processor=None,
                model_name: str = "openai/clip-vit-base-patch32",
                strict: bool = False) -> float:
@@ -391,6 +426,8 @@ def clip_score(images, texts, clip_model=None, clip_processor=None,
             txt_feats = clip_model.get_text_features(
                 input_ids=inputs["input_ids"],
                 attention_mask=inputs.get("attention_mask"))
+        img_feats = _clip_features_to_tensor(img_feats)
+        txt_feats = _clip_features_to_tensor(txt_feats)
         img_feats = img_feats / img_feats.norm(dim=-1, keepdim=True)
         txt_feats = txt_feats / txt_feats.norm(dim=-1, keepdim=True)
         return float((img_feats * txt_feats).sum(-1).mean().item() * 100.0)
@@ -414,6 +451,8 @@ def clip_score(images, texts, clip_model=None, clip_processor=None,
                 txt_feats = model.get_text_features(
                     input_ids=inputs["input_ids"],
                     attention_mask=inputs.get("attention_mask"))
+            img_feats = _clip_features_to_tensor(img_feats)
+            txt_feats = _clip_features_to_tensor(txt_feats)
             img_feats = img_feats / img_feats.norm(dim=-1, keepdim=True)
             txt_feats = txt_feats / txt_feats.norm(dim=-1, keepdim=True)
             return float((img_feats * txt_feats).sum(-1).mean().item() * 100.0)

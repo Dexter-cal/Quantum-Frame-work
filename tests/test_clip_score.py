@@ -41,27 +41,33 @@ def _images(n=4, seed=0):
     return rng.uniform(0, 1, size=(n, 3, 8, 8)).astype(np.float32)
 
 
-def test_fallback_returns_float_in_range():
+def test_fallback_returns_float_in_range(monkeypatch):
+    # Force the approximate fallback even when transformers is installed
+    # (these tests verify the fallback's real behaviour, not the real CLIP engine).
+    monkeypatch.setattr(am, "_transformers_available", lambda: False)
     s = qai.clip_score(_images(), ["red cat", "two black dogs running",
                                    "a bright blue sky above water",
                                    "green grass field with many flowers"])
     assert isinstance(s, float) and 0.0 <= s <= 1.0
 
 
-def test_fallback_engine_recorded():
+def test_fallback_engine_recorded(monkeypatch):
+    monkeypatch.setattr(am, "_transformers_available", lambda: False)
     qai.clip_score(_images(), ["some text", "more text words here",
                                "even more words in this line", "a"])
     assert am.clip_score.last_engine == "approximate-fallback"
 
 
-def test_fallback_nan_bug_fixed():
+def test_fallback_nan_bug_fixed(monkeypatch):
+    monkeypatch.setattr(am, "_transformers_available", lambda: False)
     # Pre-v1.8.13: equal-word-count texts made text_vecs.sum(1) constant
     # -> np.corrcoef -> nan.
     s = qai.clip_score(_images(), ["a cat", "a dog", "a bird", "a fish"])
     assert s == 0.0
 
 
-def test_fallback_constant_images_no_nan():
+def test_fallback_constant_images_no_nan(monkeypatch):
+    monkeypatch.setattr(am, "_transformers_available", lambda: False)
     # All-identical images -> zero variance on the image side -> 0.0, not nan.
     imgs = np.zeros((3, 3, 8, 8), dtype=np.float32)
     s = qai.clip_score(imgs, ["one word", "two words here",

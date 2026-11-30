@@ -290,16 +290,17 @@ class FAISSIndex:
                     needs 100+ vectors to train its coarse quantizer).
                     faiss-only; the numpy fallback always brute-forces.
     """
-    def __init__(self, dim: int = 64, index_type: str = "flat"):
+    def __init__(self, dim: int = 64, index_type: str = "flat", nlist: int = 100):
         self.dim = dim
         self.index_type = index_type
         self._faiss = _try_import("faiss")
         self._ids: List[str] = []
         self._vectors: List[np.ndarray] = []
+        self._nlist = nlist
         if self._faiss is not None:
             if index_type == "ivf":
                 quantizer = self._faiss.IndexFlatIP(dim)
-                self._index = self._faiss.IndexIVFFlat(quantizer, dim, 100)
+                self._index = self._faiss.IndexIVFFlat(quantizer, dim, nlist)
                 self._ivf_needs_train = True
             else:
                 self._index = self._faiss.IndexFlatIP(dim)
@@ -313,6 +314,16 @@ class FAISSIndex:
         if self._faiss is not None:
             if self._ivf_needs_train:
                 # IVF indexes must be trained on the first batch of vectors.
+                # faiss requires nlist <= n_training_points; cap nlist to
+                # avoid "Number of training points should be at least as
+                # large as number of clusters" on small batches.
+                n = len(vectors)
+                if n < self._nlist:
+                    # Rebuild with a smaller nlist
+                    self._nlist = max(1, n)
+                    quantizer = self._faiss.IndexFlatIP(self.dim)
+                    self._index = self._faiss.IndexIVFFlat(
+                        quantizer, self.dim, self._nlist)
                 self._index.train(vectors)
                 self._ivf_needs_train = False
             self._index.add(vectors)
@@ -339,18 +350,39 @@ class FAISSIndex:
         return self._faiss is not None
 
     def save(self, path: str) -> str:
-        if self._faiss is not None:
+        import json
+        if self._faiss is not None and self._index is not None:
             self._faiss.write_index(self._index, path)
+            # Persist the ids list as a sidecar JSON (faiss only stores
+            # vectors, not the user-facing string ids).
+            with open(path + ".ids.json", "w") as f:
+                json.dump(self._ids, f)
         else:
-            np.savez(path, ids=self._ids, vectors=np.vstack(self._vectors) if self._vectors else np.zeros((0, self.dim)))
+            # np.savez appends .npz if not present; the ids are stored
+            # inside the npz file directly.
+            np.savez(path, ids=self._ids,
+                     vectors=np.vstack(self._vectors) if self._vectors
+                     else np.zeros((0, self.dim)))
         return path
 
     def load(self, path: str) -> "FAISSIndex":
+        import os, json
         if self._faiss is not None:
+            # faiss reads the exact path given
             self._index = self._faiss.read_index(path)
+            # Load the sidecar ids if it exists
+            ids_path = path + ".ids.json"
+            if os.path.exists(ids_path):
+                with open(ids_path) as f:
+                    self._ids = json.load(f)
         else:
-            data = np.load(path + ".npz" if not path.endswith(".npz") else path,
-                            allow_pickle=True)
+            # np.savez may have appended .npz; try both the exact path
+            # and path + ".npz" so load() works whether the caller
+            # passed "idx" or "idx.npz".
+            if not os.path.exists(path) and not path.endswith(".npz") \
+                    and os.path.exists(path + ".npz"):
+                path = path + ".npz"
+            data = np.load(path, allow_pickle=True)
             self._ids = list(data["ids"])
             self._vectors = [data["vectors"]]
         return self

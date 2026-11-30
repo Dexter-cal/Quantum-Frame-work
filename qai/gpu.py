@@ -436,11 +436,18 @@ def conv2d(x: np.ndarray, weight: np.ndarray, bias: Optional[np.ndarray] = None,
     """
     if _torch is not None:
         try:
-            x_t, x_bk = _to_backend(x)
-            w_t, _ = _to_backend(weight)
+            # Match the numpy fallback's dtype contract: conv2d normalizes
+            # inputs to float32 (so a float64 input still yields a float32
+            # output). Without this, torch would preserve the input dtype
+            # and the two paths would disagree -- a real bug that only
+            # surfaces when torch is installed (the developing sandbox
+            # that wrote the numpy fallback had no torch, so the contract
+            # was only ever exercised on one side).
+            x_t, x_bk = _to_backend(np.asarray(x, dtype=np.float32))
+            w_t, _ = _to_backend(np.asarray(weight, dtype=np.float32))
             b_t = None
             if bias is not None:
-                b_t, _ = _to_backend(bias)
+                b_t, _ = _to_backend(np.asarray(bias, dtype=np.float32))
             if x_t.ndim == 3:
                 x_t = x_t.unsqueeze(0)  # add batch dim
                 squeeze = True
