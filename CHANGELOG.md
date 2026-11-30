@@ -5,6 +5,45 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.16 (2026-11-30) — "Smoke Test"
+
+v1.8.15 installed the real deps and fixed 3 bugs that the previously-
+skipped tests revealed. This release adds a 16-test end-to-end smoke
+test that exercises every major torch-based technique through the full
+build → train → predict → save → load → explain cycle (the unit tests
+verify individual methods, but never the full integration path). The
+smoke test found one more real bug: `NeuralNetwork` had no
+`predict_proba` method, so `Model.predict_proba()` raised
+`NotImplementedError` on neural network classifiers.
+
+### Fixed — `NeuralNetwork.predict_proba()` (real bug)
+- The `NeuralNetwork` technique (torch-backed MLP classifier) had no
+  `predict_proba` method. `Model.predict_proba()` (fixed in v1.8.14
+  to check `is_trained()` first) then checked for the technique's own
+  `predict_proba` → not found; checked for `tech.model.predict_proba`
+  → not found (NeuralNetwork uses `self.net`, not `self.model`, and
+  the net is a raw `nn.Sequential` returning logits, not
+  probabilities). Result: `NotImplementedError: predict_proba() not
+  available for 'neural_network'`. Now the NeuralNetwork technique
+  has its own `predict_proba(x)` that runs the net in eval mode and
+  applies softmax to the logits, returning class probabilities. For
+  regression task_type it raises `NotImplementedError` (as it should
+  — regression has no probability distribution). Enforced by
+  `scripts/smoke_torch_techniques.py::_smoke_neural_network`.
+
+### Added — end-to-end smoke test (`scripts/smoke_torch_techniques.py`)
+- A 16-test diagnostic script that exercises every major torch-based
+  technique through the full lifecycle: CNN (build→train→predict→
+  save→load), Transformer (build→train→generate), RNN (generation),
+  NeuralNetwork (build→train→predict→predict_proba→explain),
+  Autoencoder, VAE, GAN (sample), MoE, GNN, Mamba, Distillation
+  (teacher→student), LoRA fine-tune (apply_finetuning→finetune→merge),
+  int8 quantization, CLIP score (real transformers), FAISS
+  (add→search→save→load→search), GGUF (export→import round-trip).
+  **Result: 16/16 PASS.** This is the first time these techniques
+  have ever been exercised end-to-end in this sandbox (they were
+  untestable before v1.8.15 installed torch).
+
 ## v1.8.15 (2026-11-30) — "Real Environment"
 
 v1.8.14 made the test runner honest — but ~200 tests were still

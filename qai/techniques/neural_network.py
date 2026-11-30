@@ -287,6 +287,31 @@ class NeuralNetwork(Technique):
         return res[0] if single else res
 
     # --- unique tools ---
+    def predict_proba(self, x):
+        """Return class probabilities (softmax of the network's logits).
+
+        Only meaningful for classification task_type; regression models
+        raise NotImplementedError.
+        """
+        if not self._trained or self.net is None:
+            raise RuntimeError("Model must be trained before predict_proba.")
+        if self.task_type != "classification":
+            raise NotImplementedError(
+                f"predict_proba() not available for task_type={self.task_type!r}")
+
+        x = np.asarray(x, dtype=np.float32)
+        single = x.ndim == 1
+        if single:
+            x = x.reshape(1, -1)
+
+        self.net.eval()
+        with torch.no_grad():
+            x_tensor = torch.tensor(x, dtype=torch.float32)
+            logits = self.net(x_tensor)
+            probs = torch.softmax(logits, dim=1).numpy()
+
+        return probs[0] if single else probs
+
     def loss_history(self):
         return self.loss_history_
 
