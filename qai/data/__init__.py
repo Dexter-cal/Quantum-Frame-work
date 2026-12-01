@@ -207,7 +207,14 @@ class DataDataset:
         return CellProxy(self, row, col)
 
     def formula(self, new_column: str, expr: str) -> "DataDataset":
-        """Computes a new column from expression or formula string."""
+        """Computes a new column from expression or formula string.
+
+        Security/correctness: uses ``df.eval()`` with a column-name parser
+        that respects word boundaries, so ``=a+f`` on columns ``[a, f]``
+        no longer corrupts itself by replacing the ``f`` inside ``df``
+        (the previous implementation used ``str.replace`` which would
+        turn ``df['a']+f`` into ``ddf['f']['a']+df['f']``).
+        """
         if new_column not in self.columns:
             self.columns.append(new_column)
             for row in self.data:
@@ -216,17 +223,31 @@ class DataDataset:
         self._formulas[new_column] = expr
         df = self.to_pandas()
 
-        clean_expr = expr.lstrip("=")
-        for col in self.columns:
-            if col in clean_expr and col != new_column:
-                clean_expr = clean_expr.replace(col, f"df['{col}']")
-
+        # Strip leading "=" (spreadsheet convention)
+        clean_expr = expr.lstrip("=").strip()
         try:
-            res = eval(clean_expr)
-            df[new_column] = res
+            # df.eval() handles column references safely (word-boundary
+            # aware) and supports arithmetic, comparisons, and a safe
+            # subset of Python. It does NOT allow attribute access or
+            # arbitrary function calls, so it's the right tool here.
+            #
+            # We pass engine='python' so we don't need numexpr installed;
+            # the result is the same for arithmetic expressions.
+            result = df.eval(clean_expr, engine="python")
+            df[new_column] = result
             self.data = df.values.tolist()
-        except Exception:
-            pass
+        except Exception as e:
+            # Don't swallow the error silently — record it so the caller
+            # can see WHY their formula didn't apply. The previous
+            # implementation did `except Exception: pass`, which meant a
+            # typo like `=a++b` silently left the new column as None with
+            # no indication anything went wrong.
+            raise ValueError(
+                f"[WHAT] formula {expr!r} failed to evaluate\n"
+                f"[WHY] {type(e).__name__}: {e}\n"
+                f"[FIX] Check the expression syntax and that all referenced "
+                f"columns exist. Available columns: {self.columns}"
+            ) from e
         return self
 
     def search(self, query: Any) -> List[Tuple[int, str, Any]]:

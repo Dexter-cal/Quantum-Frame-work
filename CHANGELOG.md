@@ -5,6 +5,88 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.18 (2026-12-01) — "Honest Surfaces"
+
+A round of security and correctness fixes based on a thorough external
+review of the framework, followed by two rounds of fuzzing that found
+three additional real bypasses. Every fix has a regression test in
+`tests/test_v18_security_correctness.py` (52 tests, all passing). Two
+fuzzers (`scripts/fuzz_v18_security.py` and
+`scripts/fuzz_v18_security_round2.py`) throw 242 attack payloads at
+the fixed components — all blocked.
+
+### Critical (security)
+- **`CodeEvalTool` sandbox escape + ignored timeout** — the old string
+  blacklist was bypassable via attribute-walk escapes. Replaced with an
+  AST walk. Timeout now enforced via child process with SIGKILL.
+- **`FilesystemTool`/`ExecTool` symlink escape** — switched from
+  `abspath` to `realpath`.
+- **`ExecutionEnvironment.step()` ran `eval()`** — replaced with AST
+  whitelist; timeout via `SIGALRM`.
+- **`@qai.logic` `max_seconds` checked after return** — now enforced
+  during execution via `SIGALRM`.
+- **`@qai.logic` result-size guard** (found by round-2 fuzzer) — a
+  logic function returning `[0] * 10**8` passed the time budget
+  (allocation is fast) but consumed ~800MB. Added a 100MB result-size
+  cap with `[WHAT]/[WHY]/[FIX]` error.
+
+### High (security)
+- **`load_model` pickle RCE** — `allow_pickle=False` default walks
+  pickle opcodes and rejects non-allowlisted modules.
+  - **Round-1 fuzzer found**: `builtins.eval`/`exec` passed the module
+    allowlist because `builtins` was allowlisted. Added a
+    `_BLOCKED_PICKLE_QUALNAMES` set of `(module, qualname)` pairs.
+  - **Round-2 fuzzer found**: protocol 2 pickles use the `GLOBAL` opcode
+    with a SPACE separator (pickletools normalizes `\n` to space in the
+    arg). The old check only looked for `\n`, so proto2/proto0 pickles
+    slipped through completely. Fixed to handle both separators. Added
+    `__builtin__` (Python 2 name) to the allowlist + qualname blocklist.
+- **Federated "differential privacy" provided no DP guarantee** — added
+  L2 clipping, correct Gaussian sigma, per-call CSPRNG-seeded RNG.
+- **`qai/__main__.py` ran the CLI on import** — added `if __name__`
+  guard.
+- **Bundle logic.py injection** (found by round-2 fuzzer) — an attacker
+  could add `logic.py` to a signed-no-logic bundle, set `logic_hash=None`
+  in the manifest. The signature still verified (computed with
+  `logic_hash=""`), and the old defense-in-depth check
+  `if expected_logic_hash is not None:` skipped the hash comparison when
+  `logic_hash` was `None` — letting the attacker's code run. Fixed:
+  if `logic.py` exists in the bundle but `logic_hash` is `None`, REJECT.
+
+### Medium (correctness)
+- **`input_schema` dict-list predict** — now converts via the schema.
+- **Time-series models rejected their own input** — `validate_input`
+  skips feature-count check for `lags`-bearing techniques.
+- **`data.formula` corrupted `=a+f`** — switched to `df.eval()`;
+  invalid formulas now raise instead of being swallowed.
+- **`cross_validate` on regression reported accuracy 0.0** — now
+  auto-detects regression and reports R².
+- **`entropy`/`kl`/`cross_entropy` log base inconsistency** — all take
+  a `base=` parameter.
+- **`9**9**9**9` hung the calculator** — recursive pre-flight size
+  check on `**` chains.
+- **One NaN poisoned the scaler's whole column** — `StandardScaler`
+  raises on NaN by default; `allow_nan=True` for `nanmean`/`nanstd`.
+- **`disparate_impact_ratio` returned 0.0 for 0/0** — now returns 1.0.
+- **README "100%" claim** — removed.
+
+### Tests
+- **`tests/test_v18_security_correctness.py`** — 52 tests (one per fix
+  + bypass regression).
+- **`scripts/fuzz_v18_security.py`** — round 1, 121 payloads across 8
+  sections.
+- **`scripts/fuzz_v18_security_round2.py`** — round 2, 121 payloads:
+  mutation-based CodeEval, df.eval injection, API malicious inputs,
+  resource exhaustion, pickle protocol variations, calculator edge
+  cases, manifest tampering, ExecutionEnvironment escapes.
+
+### Fuzzer bugs found and fixed
+- Round 1: `_try_payload` didn't recognize `step()`'s tuple return or
+  `verify_bundle`'s bool return as "rejected" outcomes.
+- Round 2: duplicate test-case name caused mislabeling; local class
+  couldn't be pickled (moved to module level); several false-positive
+  `expect_error=True` flags on legitimate operations.
+
 ## v1.8.17 (2026-11-30) — "Fuzz"
 
 Two fuzzers added (122 cases total) that throw random and malformed

@@ -119,6 +119,17 @@ class Model:
                 X = np.array(list(X.values()), dtype=float)
             if X.ndim == 1:
                 X = X.reshape(1, -1)
+        elif isinstance(X, list) and len(X) > 0 and isinstance(X[0], dict):
+            # List-of-dicts (batch training with named fields). Convert to
+            # a 2-D numeric array via the schema before validation. The
+            # previous implementation let np.asarray turn this into an
+            # object array of dicts, which then failed validate_array
+            # with "X columns = N rows" (a confusing error).
+            if self.input_schema is not None:
+                X = np.array([self.input_schema.dict_to_array(row) for row in X],
+                             dtype=float)
+            else:
+                X = np.array([list(row.values()) for row in X], dtype=float)
 
         try:
             X = np.asarray(X)
@@ -279,6 +290,16 @@ class Model:
                 x_val = self.input_schema.dict_to_array(x)
             else:
                 x_val = np.array(list(x.values()), dtype=float)
+        elif isinstance(x, list) and len(x) > 0 and isinstance(x[0], dict):
+            # List-of-dicts (batch predict with named fields). The previous
+            # implementation passed the list straight through to forward(),
+            # which only accepts arrays. Convert via the schema first.
+            if self.input_schema is not None:
+                x_val = np.array([self.input_schema.dict_to_array(row) for row in x],
+                                 dtype=float)
+            else:
+                # No schema — best-effort: extract values in dict order.
+                x_val = np.array([list(row.values()) for row in x], dtype=float)
         else:
             x_val = x
 
@@ -439,9 +460,20 @@ class Model:
                 kind="text")
             raise InputValidationError(msg)
 
-        # Check 2: feature-count mismatch (tabular models)
+        # Check 2: feature-count mismatch (tabular models).
+        # SKIP for time-series-style techniques (those that expose a `lags`
+        # attribute) — their predict() input legitimately varies in length:
+        # the caller may pass either a fresh `lags`-length window OR the
+        # full training series (continuation). The technique's forward()
+        # already validates "at least lags values", so we don't enforce a
+        # fixed feature count here. The previous implementation used the
+        # `lags` value as `n_features`, which meant a model trained on a
+        # 50-point series with lags=3 would reject predict() on a 50-point
+        # continuation ("expected 3 features, got 50") — that's wrong.
+        is_time_series = isinstance(getattr(self.technique, "lags", None), int)
         if (expected_kind == "numeric" and expected_n is not None
-                and actual_kind == "numeric" and x_arr is not None):
+                and actual_kind == "numeric" and x_arr is not None
+                and not is_time_series):
             actual_n = None
             if x_arr.ndim == 1:
                 actual_n = len(x_arr)

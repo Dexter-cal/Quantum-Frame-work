@@ -21,7 +21,7 @@ Covers spec Sections 12, 13, 18, 21, 29, 34, 39, 44, 57, 62, 71, 73, 89, 91, 92,
 Plus creative additions per module.
 """
 from __future__ import annotations
-import time, json, os, re, textwrap
+import time, json, os, re, textwrap, ast
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 from dataclasses import dataclass, field
 import numpy as np
@@ -330,6 +330,13 @@ class ExecutionEnvironment:
     observe results. Safer than qai.security.sandbox_run because it
     has a defined state + reward signal.
 
+    Security: the agent's `action` is evaluated with the same AST-based
+    safe-evaluator as the MCP CalculatorTool. There is NO `eval()` of
+    arbitrary Python — the previous implementation called `eval(action)`
+    directly, which let an RL agent run `__import__('os').system('rm -rf /')`
+    on every step. The timeout is now enforced via `signal.SIGALRM` so
+    an infinite-loop action actually dies.
+
     Creative additions:
       - Step counter + max steps
       - State observation (last output + error)
@@ -348,28 +355,94 @@ class ExecutionEnvironment:
         self._history = []
         return self._state.copy()
 
+    # Allowed AST nodes for the safe evaluator. Mirrors CalculatorTool's set
+    # — only math + comparisons + literal collections. NO Call to arbitrary
+    # functions, NO attribute access, NO names except a fixed math whitelist.
+    _SAFE_NODES = (
+        ast.Expression, ast.BinOp, ast.UnaryOp, ast.Constant, ast.Load,
+        ast.Add, ast.Sub, ast.Mult, ast.Div, ast.FloorDiv, ast.Mod, ast.Pow,
+        ast.USub, ast.UAdd, ast.Call, ast.Name, ast.Tuple, ast.List, ast.Dict,
+        ast.BoolOp, ast.UnaryOp, ast.Not, ast.And, ast.Or,
+        ast.Compare, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE,
+        ast.Is, ast.IsNot, ast.In, ast.NotIn,
+    )
+    _SAFE_NAMES = {
+        "abs": abs, "min": min, "max": max, "round": round, "sum": sum,
+        "len": len, "range": range, "True": True, "False": False, "None": None,
+        "sqrt": __import__("math").sqrt, "sin": __import__("math").sin,
+        "cos": __import__("math").cos, "tan": __import__("math").tan,
+        "log": __import__("math").log, "log10": __import__("math").log10,
+        "log2": __import__("math").log2, "exp": __import__("math").exp,
+        "pi": __import__("math").pi, "e": __import__("math").e,
+        "floor": __import__("math").floor, "ceil": __import__("math").ceil,
+    }
+
+    def _safe_eval(self, expr: str) -> Any:
+        """Evaluate a math expression with the AST whitelist."""
+        import math as _math
+        tree = ast.parse(expr.strip(), mode="eval")
+        for node in ast.walk(tree):
+            # No attribute access at all (blocks __class__.__bases__ escapes).
+            if isinstance(node, ast.Attribute):
+                raise ValueError(f"attribute access not allowed: {ast.unparse(node)!r}")
+            if isinstance(node, ast.Name) and node.id not in self._SAFE_NAMES:
+                raise ValueError(f"name not allowed: {node.id!r}")
+            if not isinstance(node, self._SAFE_NODES):
+                raise ValueError(f"disallowed syntax: {type(node).__name__}")
+        return eval(compile(tree, "<exec_env>", "eval"),
+                    {"__builtins__": {}}, self._SAFE_NAMES)
+
+    def _eval_with_timeout(self, action: str) -> Any:
+        """Run _safe_eval under a SIGALRM deadline.
+
+        On POSIX this lets us kill an infinite loop. On Windows
+        signal.SIGALRM doesn't exist — fall back to no timeout (with a
+        warning in the state). This is a known limitation; the previous
+        implementation didn't enforce the timeout at all.
+        """
+        import signal as _sig
+        if not hasattr(_sig, "SIGALRM"):
+            # Windows: no SIGALRM. Best-effort, no enforcement.
+            return self._safe_eval(action)
+
+        def _handler(signum, frame):
+            raise TimeoutError(f"ExecutionEnvironment step exceeded {self.timeout}s")
+
+        old = _sig.signal(_sig.SIGALRM, _handler)
+        _sig.setitimer(_sig.ITIMER_REAL, self.timeout)
+        try:
+            return self._safe_eval(action)
+        finally:
+            _sig.setitimer(_sig.ITIMER_REAL, 0)
+            _sig.signal(_sig.SIGALRM, old)
+
     def step(self, action: str) -> Tuple[Dict[str, Any], float, bool, Dict]:
-        """Execute a code action. Returns (state, reward, done, info)."""
+        """Execute a code action. Returns (state, reward, done, info).
+
+        Security: `action` is parsed as a math expression only. Attribute
+        access, arbitrary names, and imports are rejected. A wall-clock
+        timeout kills infinite loops.
+        """
         self._steps += 1
         reward = 0.0
         done = False
 
         try:
-            # Very simple: just eval simple math expressions
-            if action.strip().startswith("print("):
-                expr = action.strip()[6:-1]
-                output = str(eval(expr))
-                self._state["last_output"] = output
-                self._state["last_error"] = None
-                reward = 0.1
-            else:
-                output = str(eval(action))
-                self._state["last_output"] = output
-                self._state["last_error"] = None
-                reward = 0.05
+            output = self._eval_with_timeout(action)
+            # str() can itself be slow on huge objects; cap repr length.
+            s = repr(output)
+            if len(s) > 1000:
+                s = s[:1000] + "...<truncated>"
+            self._state["last_output"] = s
+            self._state["last_error"] = None
+            reward = 0.1
+        except TimeoutError as e:
+            self._state["last_output"] = None
+            self._state["last_error"] = f"timeout: {e}"
+            reward = -1.0
         except Exception as e:
             self._state["last_output"] = None
-            self._state["last_error"] = str(e)
+            self._state["last_error"] = f"{type(e).__name__}: {e}"
             reward = -0.1
 
         self._state["step"] = self._steps

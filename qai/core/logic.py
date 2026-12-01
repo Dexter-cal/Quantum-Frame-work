@@ -25,10 +25,43 @@ This gives us, for free, from Python itself:
 from __future__ import annotations
 import time
 import functools
+import signal as _signal
+from contextlib import contextmanager
 
 
 class LogicError(RuntimeError):
     """Raised when a logic function violates the input/output contract."""
+
+
+def _has_sigalrm() -> bool:
+    """True if this platform supports signal.SIGALRM (POSIX). Windows lacks it."""
+    return hasattr(_signal, "SIGALRM")
+
+
+@contextmanager
+def _sigalrm_deadline(seconds: float):
+    """Set a wall-clock deadline via SIGALRM; restore the old handler on exit.
+
+    On POSIX, raises TimeoutError inside the body if `seconds` elapses.
+    On non-POSIX, this is a no-op (the caller should check _has_sigalrm()).
+    """
+    if not _has_sigalrm():
+        # No SIGALRM (Windows). Best-effort: no enforcement. Callers
+        # should fall back to the post-hoc elapsed check.
+        yield
+        return
+
+    def _handler(signum, frame):
+        raise TimeoutError(f"deadline exceeded: {seconds}s")
+
+    old_handler = _signal.signal(_signal.SIGALRM, _handler)
+    old_itimer = _signal.setitimer(_signal.ITIMER_REAL, float(seconds))
+    try:
+        yield
+    finally:
+        # Cancel the timer and restore the previous handler.
+        _signal.setitimer(_signal.ITIMER_REAL, 0)
+        _signal.signal(_signal.SIGALRM, old_handler)
 
 
 def logic(fn=None, *, name=None, max_seconds=None, version="1.0.0",
@@ -129,11 +162,32 @@ def logic(fn=None, *, name=None, max_seconds=None, version="1.0.0",
             start = time.time()
             last_error = None
 
-            # retry loop
+            # retry loop. If max_seconds is set, enforce it DURING the call
+            # via signal.SIGALRM (POSIX) — the previous implementation only
+            # checked elapsed AFTER the function returned, which meant an
+            # infinite loop in the logic function would never time out and
+            # would hang the caller forever.
             for attempt in range(retries + 1):
                 try:
-                    result = func(*args, **kwargs)
+                    if max_seconds is not None and _has_sigalrm():
+                        # Set a real wall-clock deadline. The handler raises
+                        # TimeoutError, which we catch and convert to LogicError.
+                        with _sigalrm_deadline(max_seconds):
+                            result = func(*args, **kwargs)
+                    else:
+                        result = func(*args, **kwargs)
                     break
+                except TimeoutError as e:
+                    # Convert the SIGALRM-induced TimeoutError into a LogicError
+                    # so the caller sees the [WHAT]/[WHY]/[FIX] format. We do
+                    # NOT retry on timeout — the deadline already accounts for
+                    # the full budget, retrying would just multiply it.
+                    raise LogicError(
+                        f"[WHAT] logic function '{logic_name}' exceeded its time budget\n"
+                        f"[WHY] max_seconds={max_seconds} was set as a hard wall-clock "
+                        f"deadline, and the function did not return within it\n"
+                        f"[FIX] Either optimize '{logic_name}' or raise max_seconds"
+                    ) from e
                 except Exception as e:
                     last_error = e
                     if attempt < retries:
@@ -151,6 +205,48 @@ def logic(fn=None, *, name=None, max_seconds=None, version="1.0.0",
                     f"is treated as a missing exit, not a valid (empty) result\n"
                     f"[FIX] Add an explicit 'return <value>' at the end of '{logic_name}'"
                 )
+
+            # ENFORCE: result-size guard (resource-exhaustion protection).
+            # A logic function that returns a huge object (e.g. [0] * 10**8)
+            # passes the time budget (allocation is fast, ~0.1s) but consumes
+            # ~800MB of memory. The fuzzer found this as a resource-exhaustion
+            # vector. We check the approximate size of the result and reject
+            # if it exceeds a reasonable cap (100MB).
+            _MAX_RESULT_BYTES = 100 * 1024 * 1024
+            try:
+                import sys as _sys
+                result_size = _sys.getsizeof(result)
+                # For numpy arrays, getsizeof only covers the Python object
+                # wrapper, not the buffer. Check .nbytes if available.
+                if hasattr(result, "nbytes"):
+                    result_size = max(result_size, result.nbytes)
+                # For lists/tuples, getsizeof is shallow — estimate the
+                # total by sampling the first few elements.
+                if isinstance(result, (list, tuple)) and len(result) > 0:
+                    sample = result[:min(10, len(result))]
+                    try:
+                        elem_size = max(_sys.getsizeof(s) for s in sample)
+                    except Exception:
+                        elem_size = 0
+                    est_total = _sys.getsizeof(result) + elem_size * len(result)
+                    result_size = max(result_size, est_total)
+                if result_size > _MAX_RESULT_BYTES:
+                    raise LogicError(
+                        f"[WHAT] logic function '{logic_name}' returned a result "
+                        f"of ~{result_size / 1024 / 1024:.0f}MB\n"
+                        f"[WHY] The result-size cap is "
+                        f"{_MAX_RESULT_BYTES / 1024 / 1024:.0f}MB. A logic "
+                        f"function that returns a huge object can exhaust "
+                        f"memory even if it runs within the time budget — "
+                        f"e.g. [0] * 10**8 allocates ~800MB in ~0.1s.\n"
+                        f"[FIX] Return a smaller result (use a generator, "
+                        f"batch the output, or write to disk) instead of "
+                        f"building the whole thing in memory."
+                    )
+            except LogicError:
+                raise
+            except Exception:
+                pass  # if we can't measure the size, don't block the result
 
             # output validation
             if validate_output is not None:

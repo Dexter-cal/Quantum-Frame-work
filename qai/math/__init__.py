@@ -519,23 +519,46 @@ def shuffle(a: Any) -> np.ndarray:
 # 6. INFORMATION THEORY
 # =====================================================================
 
-def entropy(probabilities: Any) -> float:
-    """Shannon Entropy H(P) = -sum(p * log2(p))."""
+def entropy(probabilities: Any, base: float = 2.0) -> float:
+    """Shannon Entropy H(P) = -sum(p * log(p)).
+
+    Args:
+        probabilities: array-like of probabilities (need not be normalized).
+        base: logarithm base. Default 2.0 (bits). Use ``math.e`` for nats.
+
+    Note:
+        The log base MUST match the cross-entropy / KL divergence function
+        you compare against — otherwise the inequality H(P) <= H(P, Q)
+        won't hold and you'll see "cross-entropy below entropy" results
+        that are mathematically impossible. The loss-family
+        ``cross_entropy`` and ``binary_cross_entropy`` use NATURAL log
+        (base e) by ML convention; pass ``base=math.e`` here to compare.
+        The info-theoretic ``info_cross_entropy`` and ``kl_divergence``
+        default to base 2 (matching this function's default).
+    """
     p = np.array(probabilities, dtype=float)
     p = p[p > 0]
-    return float(-np.sum(p * np.log2(p)))
+    return float(-np.sum(p * (np.log(p) / np.log(base))))
 
-def info_cross_entropy(p: Any, q: Any) -> float:
-    """Information-theoretic cross-entropy H(P, Q) = -sum(p * log2(q))."""
+def info_cross_entropy(p: Any, q: Any, base: float = 2.0) -> float:
+    """Information-theoretic cross-entropy H(P, Q) = -sum(p * log(q)).
+
+    Args:
+        base: log base. Default 2.0 (bits) — matches ``entropy()``.
+    """
     p_arr = np.array(p, dtype=float)
     q_arr = np.clip(np.array(q, dtype=float), 1e-12, 1.0)
-    return float(-np.sum(p_arr * np.log2(q_arr)))
+    return float(-np.sum(p_arr * (np.log(q_arr) / np.log(base))))
 
-def kl_divergence(p: Any, q: Any) -> float:
-    """Kullback-Leibler Divergence D_KL(P || Q)."""
+def kl_divergence(p: Any, q: Any, base: float = 2.0) -> float:
+    """Kullback-Leibler Divergence D_KL(P || Q).
+
+    Args:
+        base: log base. Default 2.0 (bits) — matches ``entropy()``.
+    """
     p_arr = np.clip(np.array(p, dtype=float), 1e-12, 1.0)
     q_arr = np.clip(np.array(q, dtype=float), 1e-12, 1.0)
-    return float(np.sum(p_arr * np.log2(p_arr / q_arr)))
+    return float(np.sum(p_arr * (np.log(p_arr / q_arr) / np.log(base))))
 
 def mutual_information(x: Any, y: Any) -> float:
     """Mutual information I(X; Y) between two discrete variables."""

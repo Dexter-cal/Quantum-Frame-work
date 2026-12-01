@@ -89,6 +89,7 @@ import ast
 import datetime
 import io
 import json
+import math
 import operator as op
 import os
 import re
@@ -272,19 +273,31 @@ class FilesystemTool(Tool):
                 to) one of these dirs.
             max_file_size: Max bytes for read/write operations (default 10MB).
         """
-        self.allowed_dirs = [os.path.abspath(d) for d in (allowed_dirs or ["/tmp"])]
+        self.allowed_dirs = [os.path.realpath(d) for d in (allowed_dirs or ["/tmp"])]
         self.max_file_size = max_file_size
 
     def _validate_path(self, path: str) -> str:
-        """Ensure path is inside one of allowed_dirs. Returns absolute path."""
-        abs_path = os.path.abspath(path)
+        """Ensure path is inside one of allowed_dirs. Returns absolute path.
+
+        Security: uses ``os.path.realpath`` (not ``os.path.abspath``) so that
+        symlinks are resolved before validation. The previous implementation
+        used ``abspath`` which only joins path components without following
+        symlinks — so a symlink inside ``/tmp`` that pointed at
+        ``/etc/hostname`` passed validation and was then followed by ``open()``.
+        """
+        # First normalize without resolving symlinks (cheap). Then resolve
+        # symlinks for the actual validation. realpath() also resolves the
+        # path components in between, so a symlink in the middle of the path
+        # (e.g. /tmp/lnk/secret) is also caught.
+        real_path = os.path.realpath(path)
         for allowed in self.allowed_dirs:
             # Path is OK if it equals allowed dir, or is inside it
-            if abs_path == allowed or abs_path.startswith(allowed + os.sep):
-                return abs_path
+            if real_path == allowed or real_path.startswith(allowed + os.sep):
+                return real_path
         raise JsonRpcError(
             PERMISSION_DENIED,
-            f"Path {path!r} is outside allowed directories {self.allowed_dirs}",
+            f"Path {path!r} resolves to {real_path!r}, which is outside "
+            f"allowed directories {self.allowed_dirs}. Symlink escape blocked.",
         )
 
     def run(self, operation: str, path: str, content: str = None, **kwargs) -> Any:
@@ -842,17 +855,21 @@ class ExecTool(Tool):
     required_permissions = ["exec"]
 
     def __init__(self, allowed_work_dirs: Optional[List[str]] = None, default_timeout: float = 10.0):
-        self.allowed_work_dirs = [os.path.abspath(d) for d in (allowed_work_dirs or ["/tmp"])]
+        # Use realpath so a symlinked work_dir can't point outside the sandbox.
+        self.allowed_work_dirs = [os.path.realpath(d) for d in (allowed_work_dirs or ["/tmp"])]
         self.default_timeout = default_timeout
 
     def _validate_work_dir(self, work_dir: str) -> str:
-        abs_path = os.path.abspath(work_dir)
+        # Resolve symlinks before validating, otherwise a symlink inside
+        # /tmp that points at /etc would let a command run with cwd=/etc.
+        real_path = os.path.realpath(work_dir)
         for allowed in self.allowed_work_dirs:
-            if abs_path == allowed or abs_path.startswith(allowed + os.sep):
-                return abs_path
+            if real_path == allowed or real_path.startswith(allowed + os.sep):
+                return real_path
         raise JsonRpcError(
             PERMISSION_DENIED,
-            f"work_dir {work_dir!r} is outside allowed dirs {self.allowed_work_dirs}",
+            f"work_dir {work_dir!r} resolves to {real_path!r}, which is "
+            f"outside allowed dirs {self.allowed_work_dirs}",
         )
 
     def run(self, command: str, work_dir: str = "/tmp", timeout: float = None,
@@ -1027,6 +1044,35 @@ class CalculatorTool(Tool):
                     f"Disallowed syntax: {type(node).__name__}. "
                     "Calculator only supports math expressions.",
                 )
+            # Pre-flight check on `**` (Pow): if both operands can be
+            # evaluated to constants (recursively, so 9**9**9**9 is caught)
+            # and the result would have more than ~10000 digits, reject up
+            # front. ``9**9**9**9`` parses as ``9**(9**(9**9))``, which is
+            # astronomically large and would hang the calculator for hours
+            # (and probably OOM it). The previous implementation had no
+            # guard, so this single expression was a trivial DoS.
+            if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Pow):
+                try:
+                    base_v = self._try_eval_const(node.left)
+                    exp_v = self._try_eval_const(node.right)
+                    if base_v is not None and exp_v is not None:
+                        # Estimate log10(result) = exp * log10(base).
+                        # If > 10000 digits, reject.
+                        if base_v > 0 and exp_v > 0:
+                            digits = exp_v * (math.log10(base_v) if base_v > 0 else 0)
+                            if digits > 10000:
+                                raise JsonRpcError(
+                                    TOOL_EXECUTION_ERROR,
+                                    f"Refusing to compute {base_v}**{exp_v}: "
+                                    f"result would have ~{int(digits)} digits "
+                                    f"(cap is 10000). This is a denial-of-service "
+                                    f"guard — expressions like 9**9**9**9 hang "
+                                    f"the calculator.",
+                                )
+                except JsonRpcError:
+                    raise
+                except Exception:
+                    pass  # not constant — let eval handle it
 
         try:
             result = eval(compile(tree, "<calc>", "eval"),
@@ -1034,12 +1080,82 @@ class CalculatorTool(Tool):
         except Exception as e:
             raise JsonRpcError(TOOL_EXECUTION_ERROR, f"Evaluation error: {e}")
 
+        # Post-eval size guard: if the result is an enormous int, refuse to
+        # serialize it (would OOM JSON encoding). The pre-flight check
+        # should have caught this for constant exponents, but a function
+        # call like ``pow(10, 10**6)`` could slip through.
+        if isinstance(result, int) and result.bit_length() > 33220:  # ~10000 digits
+            raise JsonRpcError(
+                TOOL_EXECUTION_ERROR,
+                f"Result has {int(result.bit_length() * np.log10(2))} digits — "
+                f"refusing to serialize (cap is ~10000).",
+            )
+
         # Convert numpy/complex types to plain Python for JSON
         if isinstance(result, complex):
             return {"real": result.real, "imag": result.imag, "is_complex": True}
         if isinstance(result, float) and result.is_integer():
             return {"value": int(result), "type": "int"}
         return {"value": result, "type": type(result).__name__}
+
+    @classmethod
+    def _try_eval_const(cls, node):
+        """Recursively try to evaluate `node` as a constant.
+
+        Returns the value if the node is a literal or a BinOp/UnaryOp on
+        literals; returns None if any sub-expression is non-constant (e.g.
+        contains a Name or Call). Used by the pre-flight size check on
+        `**` so we can estimate the result magnitude without actually
+        computing it.
+
+        This is the fix for the 9**9**9**9 hang: the previous
+        implementation only handled direct integer literals, so a nested
+        Pow chain slipped through and `eval()` then hung trying to compute
+        9**(9**(9**9)).
+        """
+        # Literal number.
+        if isinstance(node, ast.Constant) and isinstance(node.value, (int, float)):
+            return node.value
+        # Unary minus on a constant: -9.
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.USub):
+            v = cls._try_eval_const(node.operand)
+            return -v if v is not None else None
+        if isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.UAdd):
+            return cls._try_eval_const(node.operand)
+        # Binary op on constants: 9**9, 2+3, etc.
+        if isinstance(node, ast.BinOp):
+            l = cls._try_eval_const(node.left)
+            r = cls._try_eval_const(node.right)
+            if l is None or r is None:
+                return None
+            try:
+                if isinstance(node.op, ast.Add): return l + r
+                if isinstance(node.op, ast.Sub): return l - r
+                if isinstance(node.op, ast.Mult): return l * r
+                if isinstance(node.op, ast.Div): return l / r if r != 0 else None
+                if isinstance(node.op, ast.Pow):
+                    # Estimate the magnitude without computing the actual
+                    # value (which could be astronomically large). If the
+                    # estimate says > 10000 digits, refuse — this is the
+                    # actual DoS guard.
+                    if l > 0 and r > 0:
+                        log10_result = r * (math.log10(l) if l > 0 else 0)
+                        if log10_result > 10000:
+                            # Raise so the caller's try/except catches it
+                            # and produces the proper error message.
+                            raise JsonRpcError(
+                                TOOL_EXECUTION_ERROR,
+                                f"Refusing to compute {l}**{r}: result would "
+                                f"have ~{int(log10_result)} digits (cap is 10000).",
+                            )
+                    # Small enough — actually compute it.
+                    return l ** r
+            except JsonRpcError:
+                raise
+            except Exception:
+                return None
+        # Anything else (Name, Call, Attribute, etc.) — not constant.
+        return None
 
 
 tool_registry.register_class("calculator", CalculatorTool)
@@ -1049,90 +1165,258 @@ tool_registry.register_class("calculator", CalculatorTool)
 # Built-in tool 10: CodeEvalTool (sandboxed Python)
 # =====================================================================
 class CodeEvalTool(Tool):
-    """Sandboxed Python code execution. Limited builtins, no imports, timeout."""
+    """Sandboxed Python code execution. AST-validated, no attribute access,
+    timeout enforced via a child process (so an infinite loop actually dies).
+
+    Security model:
+      - The user code is parsed and walked. ANY attribute access
+        (``x.y``), ANY subscript on a string-literal that starts with an
+        underscore (``x["_private"]``), ANY import, ANY lambda with globals,
+        ANY comprehension with generators, and ANY name starting with ``_``
+        is rejected before execution. This defeats the classic
+        ``().__class__.__bases__[0].__subclasses__()`` escape that the old
+        string-blacklist approach allowed.
+      - The user code runs in a *child process* with a real wall-clock
+        timeout. If the timeout fires, the child is killed with SIGKILL and
+        the parent reports a timeout. (The previous implementation accepted
+        a ``timeout`` parameter but never enforced it — an infinite loop
+        hung the server forever.)
+      - Builtins are a minimal numeric/collection subset. ``type`` is
+        removed (it lets you walk class hierarchies). ``isinstance`` is
+        removed for the same reason. ``locals`` and ``globals`` are removed.
+    """
     name = "code_eval"
     description = (
-        "Execute Python code in a restricted sandbox. Limited builtins "
-        "(no open, exec, eval, __import__, etc.). Returns stdout, result, "
-        "and any error. Useful for code generation agents."
+        "Execute Python code in a restricted sandbox. Limited builtins, "
+        "no attribute access, no imports, no dunder access. Timeout is "
+        "enforced via a child process. Returns stdout, result, and any error."
     )
     input_schema = {
         "type": "object",
         "properties": {
             "code": {"type": "string", "description": "Python code to execute"},
-            "timeout": {"type": "number", "description": "Timeout seconds (default 5)"},
+            "timeout": {"type": "number", "description": "Timeout seconds (default 5, hard cap 30)"},
         },
         "required": ["code"],
     }
     required_permissions = ["code_eval"]
 
-    # A safe subset of builtins
+    # A safe subset of builtins. NOTE: deliberately excludes `type`,
+    # `isinstance`, `locals`, `globals`, `getattr`, `setattr`, `hasattr`,
+    # `vars`, `dir`, `eval`, `exec`, `compile`, `open`, `__import__`.
     _SAFE_BUILTINS = {
         "abs": abs, "all": all, "any": any, "bool": bool, "dict": dict,
         "enumerate": enumerate, "filter": filter, "float": float,
         "int": int, "len": len, "list": list, "map": map, "max": max,
         "min": min, "print": print, "range": range, "round": round,
         "set": set, "sorted": sorted, "str": str, "sum": sum,
-        "tuple": tuple, "zip": zip, "isinstance": isinstance,
-        "type": type, "repr": repr, "True": True, "False": False, "None": None,
-        "locals": locals, "globals": lambda: {},  # restricted globals
+        "tuple": tuple, "zip": zip,
+        "True": True, "False": False, "None": None,
     }
 
-    def run(self, code: str, timeout: float = 5.0, **kw) -> Any:
-        # Reject anything that looks dangerous
-        forbidden = ["__import__", "import ", "exec(", "eval(", "open(",
-                     "subprocess", "os.system", "os.popen", "__builtins__",
-                     "globals()"]
-        for f in forbidden:
-            if f in code:
+    # AST nodes that are allowed at all. Notably:
+    #   - NO ast.Attribute  (defeats __class__, __bases__, __subclasses__)
+    #   - NO ast.Import / ast.ImportFrom
+    #   - NO ast.Lambda with free vars reaching globals
+    #   - NO ast.Call where the callee is an Attribute (e.g. obj.method())
+    _ALLOWED_NODES = (
+        ast.Module, ast.FunctionDef, ast.Return, ast.Assign, ast.AugAssign,
+        ast.AnnAssign, ast.If, ast.For, ast.While, ast.Break, ast.Continue,
+        ast.Pass, ast.Expr, ast.BoolOp, ast.BinOp, ast.UnaryOp, ast.Constant,
+        ast.Load, ast.Store, ast.Del, ast.Add, ast.Sub, ast.Mult, ast.Div,
+        ast.FloorDiv, ast.Mod, ast.Pow, ast.LShift, ast.RShift, ast.BitOr,
+        ast.BitXor, ast.BitAnd, ast.Invert, ast.Not, ast.And, ast.Or,
+        ast.USub, ast.UAdd, ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt,
+        ast.GtE, ast.Is, ast.IsNot, ast.In, ast.NotIn, ast.Compare,
+        ast.Call, ast.Name, ast.List, ast.Tuple, ast.Set, ast.Dict,
+        ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp,
+        ast.comprehension, ast.Slice, ast.Subscript, ast.Index,  # ast.Index for older Pythons
+        ast.arguments, ast.arg, ast.keyword,
+    )
+
+    # Hard cap on the timeout — the caller can ask for less, never more.
+    _MAX_TIMEOUT = 30.0
+
+    # Names that are ALWAYS rejected, even though they don't start with '_'.
+    # These are the dangerous builtins that the old string-blacklist caught.
+    # The AST walk rejects them by name, so `eval('1+1')` fails at validation
+    # time (in the parent) with a clear JsonRpcError, not at runtime in the
+    # child with a confusing NameError.
+    _FORBIDDEN_NAMES = frozenset({
+        "eval", "exec", "compile", "open", "input",
+        "getattr", "setattr", "delattr", "hasattr",
+        "vars", "dir", "globals", "locals",
+        "__import__",  # also caught by the underscore rule, but explicit
+        "breakpoint", "exit", "quit",
+    })
+
+    def _validate_ast(self, tree: ast.AST) -> None:
+        """Walk the AST and reject anything outside the allowed set.
+
+        Raises JsonRpcError(PERMISSION_DENIED) on the first disallowed node.
+        """
+        for node in ast.walk(tree):
+            # 1. Reject any attribute access at all (obj.attr).
+            if isinstance(node, ast.Attribute):
                 raise JsonRpcError(
                     PERMISSION_DENIED,
-                    f"Forbidden pattern in code: {f!r}. CodeEvalTool is sandboxed.",
+                    f"Disallowed syntax: attribute access ({ast.unparse(node)!r}). "
+                    "CodeEvalTool does not permit `.` access — this blocks "
+                    "().__class__.__bases__[0].__subclasses__() style escapes.",
+                )
+            # 2. Reject imports.
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                raise JsonRpcError(
+                    PERMISSION_DENIED,
+                    "Disallowed syntax: import. CodeEvalTool does not permit imports.",
+                )
+            # 3. Reject names starting with underscore (dunder access).
+            if isinstance(node, ast.Name) and node.id.startswith("_"):
+                raise JsonRpcError(
+                    PERMISSION_DENIED,
+                    f"Disallowed name: {node.id!r}. Names starting with '_' "
+                    "are reserved (blocks __import__, __builtins__, etc.).",
+                )
+            # 3b. Reject dangerous builtins by name (eval, exec, open, etc.).
+            if isinstance(node, ast.Name) and node.id in self._FORBIDDEN_NAMES:
+                raise JsonRpcError(
+                    PERMISSION_DENIED,
+                    f"Disallowed name: {node.id!r}. This builtin is forbidden "
+                    "in the CodeEval sandbox (it can escape the sandbox or "
+                    "execute arbitrary code).",
+                )
+            # 4. Reject subscript with a string-literal key starting with '_'
+            #    (e.g. obj["_class"]) — same escape via __getitem__.
+            if isinstance(node, ast.Subscript):
+                sl = node.slice
+                # Python 3.9+: slice is the expression directly
+                if isinstance(sl, ast.Constant) and isinstance(sl.value, str) and sl.value.startswith("_"):
+                    raise JsonRpcError(
+                        PERMISSION_DENIED,
+                        f"Disallowed subscript key: {sl.value!r}. "
+                        "String keys starting with '_' are reserved.",
+                    )
+            # 5. Reject the global / nonlocal statements.
+            if isinstance(node, (ast.Global, ast.Nonlocal)):
+                raise JsonRpcError(
+                    PERMISSION_DENIED,
+                    f"Disallowed syntax: {type(node).__name__}. "
+                    "CodeEvalTool does not permit global/nonlocal.",
+                )
+            # 6. Reject Lambda (free-variable reach into globals is too easy).
+            if isinstance(node, ast.Lambda):
+                raise JsonRpcError(
+                    PERMISSION_DENIED,
+                    "Disallowed syntax: lambda. CodeEvalTool does not permit lambdas.",
+                )
+            # 7. General node-type allowlist.
+            if not isinstance(node, self._ALLOWED_NODES):
+                raise JsonRpcError(
+                    PERMISSION_DENIED,
+                    f"Disallowed syntax: {type(node).__name__}. "
+                    "CodeEvalTool only supports a safe subset of Python.",
                 )
 
-        # Capture stdout
+    def _run_in_child(self, code: str, timeout: float, out_q) -> None:
+        """Child-process entry point. The AST has already been validated
+        by the parent; this just execs the wrapped code and puts the
+        result on the queue."""
+        try:
+            tree = ast.parse(code)
+        except SyntaxError as e:
+            out_q.put({"error": f"SyntaxError: {e}"})
+            return
+
+        # Wrap the user code in a function so `return` works for the last
+        # expression. We re-parse the wrapped source for the exec call.
+        last_expr_src = None
+        if tree.body and isinstance(tree.body[-1], ast.Expr):
+            last_expr_src = ast.unparse(tree.body[-1].value)
+            tree.body = tree.body[:-1]
+
+        wrapped_lines = ["def __qai_eval():"]
+        if not tree.body and last_expr_src is None:
+            wrapped_lines.append("    pass")
+        for node in tree.body:
+            wrapped_lines.extend("    " + ln for ln in ast.unparse(node).split("\n"))
+        if last_expr_src is not None:
+            wrapped_lines.append(f"    return ({last_expr_src})")
+        else:
+            # Use a try/except so we don't need `locals().get(...)` (which
+            # uses attribute access and would fail the AST re-validation).
+            wrapped_lines.append("    try:")
+            wrapped_lines.append("        return result")
+            wrapped_lines.append("    except NameError:")
+            wrapped_lines.append("        return None")
+        wrapped = "\n".join(wrapped_lines)
+
+        # Capture stdout inside the child only.
         old_stdout = sys.stdout
         sys.stdout = io.StringIO()
+        # The wrapper uses try/except (not locals().get), so we don't need
+        # to add `locals` to the builtins. Keep the safe subset minimal.
         globals_dict = {"__builtins__": self._SAFE_BUILTINS}
-        # We'll execute the user's code as the body of a function, then
-        # extract `result` if the user assigned it (convention), OR the value
-        # of the last expression statement (REPL-style).
         try:
-            try:
-                tree = ast.parse(code)
-                last_expr_value = None
-                if tree.body and isinstance(tree.body[-1], ast.Expr):
-                    last_expr_value = ast.unparse(tree.body[-1].value)
-                    tree.body = tree.body[:-1]
-
-                wrapped_lines = ["def __qai_eval():"]
-                if not tree.body and last_expr_value is None:
-                    wrapped_lines.append("    pass")
-                for node in tree.body:
-                    wrapped_lines.extend("    " + line for line in ast.unparse(node).split("\n"))
-                if last_expr_value is not None:
-                    wrapped_lines.append(f"    return ({last_expr_value})")
-                else:
-                    wrapped_lines.append("    return locals().get('result')")
-                wrapped = "\n".join(wrapped_lines)
-
-                exec(compile(wrapped, "<sandbox>", "exec"), globals_dict)
-                # Call the wrapped function
-                result = globals_dict["__qai_eval"]()
-                stdout = sys.stdout.getvalue()
-                return {
-                    "stdout": stdout,
-                    "result": self._jsonable(result),
-                    "result_type": type(result).__name__ if result is not None else "NoneType",
-                }
-            except Exception as e:
-                return {
-                    "stdout": sys.stdout.getvalue(),
-                    "error": f"{type(e).__name__}: {e}",
-                    "traceback": traceback.format_exc().split("\n"),
-                }
+            exec(compile(wrapped, "<sandbox>", "exec"), globals_dict)
+            result = globals_dict["__qai_eval"]()
+            out_q.put({
+                "stdout": sys.stdout.getvalue(),
+                "result": self._jsonable(result),
+                "result_type": type(result).__name__ if result is not None else "NoneType",
+            })
+        except Exception as e:
+            out_q.put({
+                "stdout": sys.stdout.getvalue(),
+                "error": f"{type(e).__name__}: {e}",
+                "traceback": traceback.format_exc().split("\n"),
+            })
         finally:
             sys.stdout = old_stdout
+
+    def run(self, code: str, timeout: float = 5.0, **kw) -> Any:
+        # Hard cap the timeout. The caller asking for more doesn't get more.
+        timeout = max(0.1, min(float(timeout), self._MAX_TIMEOUT))
+
+        # Validate AST in the PARENT process so disallowed syntax raises
+        # JsonRpcError directly (matching the old behavior). Runtime errors
+        # from the exec stay in the result dict (returned, not raised).
+        try:
+            tree = ast.parse(code)
+        except SyntaxError as e:
+            raise JsonRpcError(INVALID_PARAMS, f"Syntax error: {e}")
+        try:
+            self._validate_ast(tree)
+        except JsonRpcError:
+            raise  # propagate to caller
+
+        import multiprocessing as _mp
+        ctx = _mp.get_context("fork")  # fork is fastest; spawn works too
+        out_q = ctx.Queue()
+        proc = ctx.Process(target=self._run_in_child, args=(code, timeout, out_q))
+        proc.daemon = True
+        proc.start()
+        proc.join(timeout + 0.5)  # small grace for queue flush
+        if proc.is_alive():
+            # Timeout fired. Kill the child hard.
+            proc.kill()
+            proc.join(1.0)
+            return {
+                "stdout": "",
+                "error": f"TimeoutError: code did not finish within {timeout}s",
+                "timed_out": True,
+            }
+        if proc.exitcode != 0 and proc.exitcode is not None:
+            # Negative signal: killed (e.g. OOM). exitcode 0 with empty queue
+            # means the child crashed before putting anything.
+            return {
+                "stdout": "",
+                "error": f"child process exited with code {proc.exitcode} "
+                         f"(signal {-proc.exitcode if proc.exitcode < 0 else 'n/a'})",
+            }
+        try:
+            return out_q.get_nowait()
+        except Exception:
+            return {"stdout": "", "error": "child produced no output"}
 
     @staticmethod
     def _jsonable(v):

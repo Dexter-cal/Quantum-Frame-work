@@ -8,17 +8,47 @@ import pandas as pd
 from typing import Tuple, Optional, Any, Callable, List, Dict, Union
 
 class StandardScaler:
-    """Scales features by removing the mean and scaling to unit variance."""
-    def __init__(self):
+    """Scales features by removing the mean and scaling to unit variance.
+
+    NaN handling: by default, raises ``ValueError`` if any NaN is present
+    in the fit input. This matches scikit-learn's behavior — a single NaN
+    in a column would otherwise make ``np.mean`` return NaN for that
+    column, and then ``transform`` would silently propagate NaN to every
+    value in the column (even the non-NaN ones). Pass ``allow_nan=True``
+    to use ``np.nanmean`` / ``np.nanstd`` instead, which ignores NaN.
+    """
+    def __init__(self, allow_nan: bool = False):
         self.mean_ = None
         self.scale_ = None
+        self.allow_nan = allow_nan
 
     def fit(self, X, y=None):
         # `y` accepted (and ignored) for sklearn-pipeline compatibility
         X = np.asarray(X, dtype=float)
-        self.mean_ = np.mean(X, axis=0)
-        self.scale_ = np.std(X, axis=0)
-        self.scale_[self.scale_ == 0.0] = 1.0
+        if not self.allow_nan and np.isnan(X).any():
+            bad_cols = np.where(np.isnan(X).any(axis=0))[0].tolist()
+            raise ValueError(
+                f"[WHAT] StandardScaler.fit() input contains NaN values\n"
+                f"[WHY] A single NaN in a column makes np.mean return NaN "
+                f"for the WHOLE column, which then poisons every value in "
+                f"that column on transform(). The previous implementation "
+                f"silently propagated this NaN.\n"
+                f"[FIX] Either impute NaN values first (qai.SimpleImputer), "
+                f"or pass allow_nan=True to ignore NaN values in the fit "
+                f"statistics. Columns with NaN: {bad_cols}"
+            )
+        if self.allow_nan:
+            self.mean_ = np.nanmean(X, axis=0)
+            self.scale_ = np.nanstd(X, axis=0)
+        else:
+            self.mean_ = np.mean(X, axis=0)
+            self.scale_ = np.std(X, axis=0)
+        # Avoid division by zero (constant columns). Also avoid NaN
+        # propagating from a fully-NaN column under allow_nan=True —
+        # nanstd returns NaN there, which we replace with 1.
+        self.scale_ = np.where(
+            (self.scale_ == 0.0) | np.isnan(self.scale_), 1.0, self.scale_
+        )
         return self
 
     def transform(self, X):

@@ -1001,28 +1001,63 @@ def load_bundle(
             # against the manifest BEFORE exec'ing them. If the bundle was
             # tampered after signing, this raises instead of running the
             # attacker's code. (Even if the caller skipped verify_bundle.)
+            #
+            # SECURITY: if logic.py exists in the bundle but logic_hash is
+            # None/missing in the manifest, REJECT — this means either:
+            #   (a) the bundle was saved without logic but an attacker
+            #       ADDED logic.py after signing (the signature still
+            #       verifies because it was computed with logic_hash=""),
+            #   (b) the manifest is corrupt.
+            # Either way, we must NOT exec untrusted code. The fuzzer
+            # found this as a real bypass: an attacker adds logic.py to
+            # a signed-no-logic bundle, sets logic_hash=None, and the
+            # old `if expected_logic_hash is not None:` check skipped
+            # the hash verification entirely.
             expected_logic_hash = manifest.get("logic_hash")
-            if expected_logic_hash is not None:
-                actual_logic_hash = _hash_bytes(logic_source_bytes)
-                if not hmac.compare_digest(expected_logic_hash, actual_logic_hash):
-                    raise ValueError(
-                        "[WHAT] Bundle logic.py hash mismatch — possible tampering\n"
-                        "[WHY] The manifest's logic_hash doesn't match the actual "
-                        "logic.py bytes in the bundle. Someone may have modified "
-                        "logic.py after the bundle was signed.\n"
-                        "[FIX] Re-sign the bundle from a trusted source, or reject it"
-                    )
+            if expected_logic_hash is None:
+                raise ValueError(
+                    "[WHAT] Bundle contains logic.py but manifest has no "
+                    "logic_hash — possible tampering\n"
+                    "[WHY] logic.py is exec'd at load time. A signed bundle "
+                    "that originally had no logic.py has logic_hash=None in "
+                    "its manifest. If an attacker adds logic.py to such a "
+                    "bundle AFTER signing, the signature still verifies "
+                    "(because it was computed with logic_hash=''), and the "
+                    "old defense-in-depth check skipped the hash comparison "
+                    "when logic_hash was None — letting the attacker's code "
+                    "run.\n"
+                    "[FIX] Re-sign the bundle from a trusted source. If you "
+                    "intended to ship logic.py, use qai.save_bundle(..., "
+                    "logic_fns=[...]) which sets logic_hash correctly."
+                )
+            # logic_hash is present — verify it matches.
+            actual_logic_hash = _hash_bytes(logic_source_bytes)
+            if not hmac.compare_digest(expected_logic_hash, actual_logic_hash):
+                raise ValueError(
+                    "[WHAT] Bundle logic.py hash mismatch — possible tampering\n"
+                    "[WHY] The manifest's logic_hash doesn't match the actual "
+                    "logic.py bytes in the bundle. Someone may have modified "
+                    "logic.py after the bundle was signed.\n"
+                    "[FIX] Re-sign the bundle from a trusted source, or reject it"
+                )
             if logic_meta_bytes is not None:
                 expected_meta_hash = manifest.get("logic_meta_hash")
-                if expected_meta_hash is not None:
-                    actual_meta_hash = _hash_bytes(logic_meta_bytes)
-                    if not hmac.compare_digest(expected_meta_hash, actual_meta_hash):
-                        raise ValueError(
-                            "[WHAT] Bundle logic_meta.json hash mismatch — possible tampering\n"
-                            "[WHY] The manifest's logic_meta_hash doesn't match the actual "
-                            "logic_meta.json bytes.\n"
-                            "[FIX] Re-sign the bundle from a trusted source, or reject it"
-                        )
+                if expected_meta_hash is None:
+                    raise ValueError(
+                        "[WHAT] Bundle contains logic_meta.json but manifest "
+                        "has no logic_meta_hash — possible tampering\n"
+                        "[WHY] Same logic as logic_hash: an attacker could add "
+                        "logic_meta.json after signing.\n"
+                        "[FIX] Re-sign the bundle from a trusted source."
+                    )
+                actual_meta_hash = _hash_bytes(logic_meta_bytes)
+                if not hmac.compare_digest(expected_meta_hash, actual_meta_hash):
+                    raise ValueError(
+                        "[WHAT] Bundle logic_meta.json hash mismatch — possible tampering\n"
+                        "[WHY] The manifest's logic_meta_hash doesn't match the actual "
+                        "logic_meta.json bytes.\n"
+                        "[FIX] Re-sign the bundle from a trusted source, or reject it"
+                    )
 
             # Build the exec namespace
             import sys

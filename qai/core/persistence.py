@@ -266,3 +266,4 @@ def load_model(filepath: str, allow_pickle: bool = False):
     with open(filepath, "rb") as f:
         model = pickle.load(f)
     return model
+
