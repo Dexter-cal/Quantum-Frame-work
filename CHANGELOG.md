@@ -5,6 +5,66 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.17 (2026-11-30) — "Fuzz"
+
+Two fuzzers added (122 cases total) that throw random and malformed
+inputs at the qai public API to find crashes and hangs that unit tests
+miss — because unit tests only call the API with well-formed inputs.
+Three real bugs found and fixed: one HANG (the worst kind — infinite
+LAPACK loop), one type-confusion crash, one batch of faiss C++
+assertion crashes.
+
+### Added — fuzzers (`scripts/fuzz_qai.py`, `scripts/fuzz_qai_round2.py`)
+- **Round 1** (87 cases): single malformed inputs against build /
+  train / predict / predict_proba / save-load / tokenizer / FAISS /
+  clip_score / explain / conversion (GGUF, ONNX) / auto_train — wrong
+  shapes, NaN/inf values, wrong types (None, strings, dicts, nested
+  lists), mismatched lengths, weird paths, boundary values.
+- **Round 2** (35 cases): type confusion (Model as data, tokenizer as
+  int, array as model), boundary values (±inf, ±1e38, denormals,
+  ±0.0), stateful sequences (save→use original→load→use both,
+  retrain with different shape then predict old shape, interleaved
+  explain/predict, double-train), deeply nested structures (5-level
+  lists, self-referential dicts, 100KB strings, bytes).
+- Classification: a documented error (ValueError/TypeError/
+  RuntimeError/ImportError/etc., ideally with [WHAT]/[WHY]/[FIX])
+  counts as clean — the API correctly refused bad input. Only a
+  crash (raw AttributeError, unhandled library exception) or a hang
+  counts as a bug.
+- **Final result: 122/122 cases clean.**
+
+### Fixed — all-inf training HANG (real bug, the worst kind)
+- `qai.build(type="regression").train(X, y)` where X contains
+  ±inf values hung FOREVER: `qai.mechanics.optimizer.ClosedForm.solve()`
+  passed the raw input to `np.linalg.lstsq`, which loops infinitely
+  inside LAPACK (repeating "On entry to DLASCL parameter number 4
+  had an illegal value" warnings) instead of failing. sklearn's own
+  LinearRegression guards non-finite input with a clean ValueError
+  first; raw numpy does not. Now `ClosedForm.solve()` checks
+  `np.isfinite(X).all() and np.isfinite(y).all()` before calling
+  lstsq, raising a clean `LinAlgError` with [WHAT]/[WHY]/[FIX]
+  (including the fix hint `X[~np.isfinite(X).all(axis=1)]`).
+  NaN inputs also get the clean error now (previously the cryptic
+  "SVD did not converge in Linear Least Squares").
+
+### Fixed — `Transformer.fit(tokenizer=<non-tokenizer>)` type-confusion crash (real bug)
+- `train(["hello"], tokenizer=42)` crashed with a raw
+  `AttributeError: 'int' object has no attribute 'encode'` from deep
+  inside the tokenization loop. Now the loop checks that the
+  tokenizer has a callable `encode` method first, raising a clean
+  TypeError with [WHAT]/[WHY]/[FIX] that names the received type and
+  points at `qai.CharTokenizer()`.
+
+### Fixed — `FAISSIndex.search()` crashes on malformed queries (real bug, 4 cases)
+- Four fuzz cases crashed with faiss's C++ layer raising empty
+  `AssertionError`s (no message, no context): a query with the wrong
+  dimension count (3 vs dim=4), a `None` query, an empty query array,
+  and `top_k=-1`. Now `search()` validates everything up front:
+  `top_k` must be a positive integer, the query must be convertible
+  to a non-empty float32 array, and its dimension must match the
+  index's `dim` — each refusal is a clean ValueError naming the
+  mismatch.
+
 ## v1.8.16 (2026-11-30) — "Smoke Test"
 
 v1.8.15 installed the real deps and fixed 3 bugs that the previously-

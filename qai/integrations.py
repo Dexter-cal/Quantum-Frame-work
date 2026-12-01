@@ -332,8 +332,26 @@ class FAISSIndex:
         self._ids.extend(ids)
 
     def search(self, query: np.ndarray, top_k: int = 5) -> List[Tuple[str, float]]:
-        query = np.asarray(query, dtype=np.float32).reshape(1, -1)
+        # Input validation: catch malformed queries BEFORE they reach faiss's
+        # C++ layer, which crashes with an empty AssertionError (unhelpful).
+        # Fuzzed in scripts/fuzz_qai.py.
+        if not isinstance(top_k, (int, np.integer)) or top_k < 1:
+            raise ValueError(
+                f"top_k must be a positive integer, got {top_k!r}")
+        try:
+            query = np.asarray(query, dtype=np.float32)
+        except (TypeError, ValueError) as e:
+            raise ValueError(
+                f"query must be a numeric array or scalar convertible to "
+                f"float32, got {type(query).__name__}: {e}") from e
+        if query.size == 0:
+            raise ValueError("query must contain at least one value, got empty input")
+        query = query.reshape(1, -1)
         if self._faiss is not None:
+            if query.shape[1] != self.dim:
+                raise ValueError(
+                    f"query has {query.shape[1]} dimensions but this index "
+                    f"has dim={self.dim}")
             scores, indices = self._index.search(query, top_k)
             return [(self._ids[i], float(s)) for s, i in zip(scores[0], indices[0])
                     if i >= 0]

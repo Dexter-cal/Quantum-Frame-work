@@ -24,7 +24,24 @@ class ClosedForm(Optimizer):
     name = "closed_form"
 
     def solve(self, X_aug, y):
-        coef, *_ = np.linalg.lstsq(X_aug, y, rcond=None)
+        # Guard: np.linalg.lstsq HANGS (an infinite LAPACK loop, the
+        # repeated "On entry to DLASCL parameter number 4 had an illegal
+        # value" warnings) when the inputs contain +/-inf. sklearn's own
+        # LinearRegression refuses non-finite input with a clean ValueError
+        # first; raw numpy does not. Fuzzed in scripts/fuzz_qai_round2.py
+        # (train() with all-inf X used to hang forever).
+        X_arr = np.asarray(X_aug)
+        y_arr = np.asarray(y)
+        if not (np.isfinite(X_arr).all() and np.isfinite(y_arr).all()):
+            bad = "X" if not np.isfinite(X_arr).all() else "y"
+            raise np.linalg.LinAlgError(
+                f"[WHAT] Training data contains non-finite values (inf/-inf/NaN)\n"
+                f"[WHY] np.linalg.lstsq cannot solve with non-finite {bad}; "
+                f"it would hang inside LAPACK\n"
+                f"[FIX] Clean your data first: replace/remove inf and NaN rows "
+                f"(e.g. X[~np.isfinite(X).all(axis=1)]) before training"
+            )
+        coef, *_ = np.linalg.lstsq(X_arr, y_arr, rcond=None)
         return coef
 
 

@@ -673,6 +673,18 @@ class Transformer(Technique):
                         "[FIX] Pass tokenizer=qai.CharTokenizer() (or any qai tokenizer) "
                         "to fit(), OR pass X as a list of token-id lists"
                     )
+                if not hasattr(tokenizer, "encode") or not callable(tokenizer.encode):
+                    # Fuzzed (scripts/fuzz_qai_round2.py): an int (or any
+                    # non-tokenizer) used to crash with a raw AttributeError
+                    # ('int' object has no attribute 'encode') from deep
+                    # inside this loop. Refuse it cleanly instead.
+                    raise TypeError(
+                        f"[WHAT] tokenizer must be an object with an encode() "
+                        f"method, got {type(tokenizer).__name__}\n"
+                        "[WHY] Transformer.fit() needs to tokenize string inputs\n"
+                        "[FIX] Pass tokenizer=qai.CharTokenizer() (or any qai "
+                        "tokenizer), not a number/string/etc."
+                    )
                 ids = tokenizer.encode(item)
                 arr = np.asarray(ids, dtype=np.int64)
             elif isinstance(item, (list, tuple, np.ndarray)):
