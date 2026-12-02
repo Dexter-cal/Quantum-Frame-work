@@ -38,6 +38,7 @@ Wraps (rather than reimplements) the libraries AI devs actually use:
 """
 from __future__ import annotations
 import os
+import re
 import json
 import time
 import hashlib
@@ -473,9 +474,32 @@ class MilvusClient:
 # pgvector Store
 # ============================================================================
 class PgvectorStore:
-    """Wrap PostgreSQL + pgvector extension."""
+    """Wrap PostgreSQL + pgvector extension.
+
+    Security: the table name is validated against a strict identifier
+    pattern (alphanumeric + underscore, must start with a letter). The
+    previous implementation used f-string interpolation:
+    ``f"CREATE TABLE IF NOT EXISTS {table}"`` — if `table` came from
+    user input, an attacker could inject SQL like
+    ``table = "vectors; DROP TABLE users; --"``. Now we reject any
+    table name that isn't a valid SQL identifier.
+    """
+    # Valid SQL identifier: starts with letter, followed by letters,
+    # digits, or underscores. Max 63 chars (PostgreSQL limit).
+    _VALID_TABLE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$")
+
     def __init__(self, dsn: str = "postgresql://localhost/qai",
                  table: str = "vectors", dim: int = 64):
+        if not self._VALID_TABLE.match(table):
+            raise ValueError(
+                f"[WHAT] Invalid PostgreSQL table name: {table!r}\n"
+                f"[WHY] Table names must be valid SQL identifiers "
+                f"(start with a letter or underscore, followed by "
+                f"letters, digits, or underscores; max 63 chars). The "
+                f"previous implementation used f-string interpolation, "
+                f"which allowed SQL injection via the table parameter.\n"
+                f"[FIX] Use a safe table name like 'vectors' or 'my_vectors'."
+            )
         self._psycopg = _try_import("psycopg")
         if self._psycopg is None:
             raise ImportError("psycopg not installed; pip install 'psycopg[binary]'")
@@ -484,20 +508,41 @@ class PgvectorStore:
         self.dim = dim
         with self.conn.cursor() as cur:
             cur.execute("CREATE EXTENSION IF NOT EXISTS vector;")
-            cur.execute(f"CREATE TABLE IF NOT EXISTS {table} (id TEXT PRIMARY KEY, embedding vector({dim}), document TEXT);")
+            # Use psycopg.sql.Identifier for safe identifier quoting
+            # (defense-in-depth, even though we already validated).
+            try:
+                from psycopg import sql as _psql
+                cur.execute(_psql.SQL("CREATE TABLE IF NOT EXISTS {} (id TEXT PRIMARY KEY, embedding vector({}), document TEXT);").format(
+                    _psql.Identifier(table), _psql.Literal(dim)))
+            except (ImportError, AttributeError):
+                # Fallback: we already validated the table name, so direct
+                # interpolation is safe here.
+                cur.execute(f"CREATE TABLE IF NOT EXISTS {table} (id TEXT PRIMARY KEY, embedding vector({int(dim)}), document TEXT);")
             self.conn.commit()
 
     def add(self, ids: List[str], embeddings: np.ndarray, documents: List[str]) -> None:
         with self.conn.cursor() as cur:
             for id_, emb, doc in zip(ids, embeddings, documents):
-                cur.execute(f"INSERT INTO {self.table} (id, embedding, document) VALUES (%s, %s, %s) ON CONFLICT (id) DO NOTHING;",
-                              (id_, list(np.asarray(emb).flatten()), doc))
+                try:
+                    from psycopg import sql as _psql
+                    cur.execute(_psql.SQL("INSERT INTO {} (id, embedding, document) VALUES (%s, %s, %s) ON CONFLICT (id) DO NOTHING;").format(
+                        _psql.Identifier(self.table)),
+                                  (id_, list(np.asarray(emb).flatten()), doc))
+                except (ImportError, AttributeError):
+                    cur.execute(f"INSERT INTO {self.table} (id, embedding, document) VALUES (%s, %s, %s) ON CONFLICT (id) DO NOTHING;",
+                                  (id_, list(np.asarray(emb).flatten()), doc))
             self.conn.commit()
 
     def search(self, query: np.ndarray, top_k: int = 5) -> List[Tuple[str, float]]:
         with self.conn.cursor() as cur:
-            cur.execute(f"SELECT id, document, embedding <-> %s::vector AS dist FROM {self.table} ORDER BY dist LIMIT %s;",
-                          [list(np.asarray(query).flatten()), top_k])
+            try:
+                from psycopg import sql as _psql
+                cur.execute(_psql.SQL("SELECT id, document, embedding <-> %s::vector AS dist FROM {} ORDER BY dist LIMIT %s;").format(
+                    _psql.Identifier(self.table)),
+                              [list(np.asarray(query).flatten()), top_k])
+            except (ImportError, AttributeError):
+                cur.execute(f"SELECT id, document, embedding <-> %s::vector AS dist FROM {self.table} ORDER BY dist LIMIT %s;",
+                              [list(np.asarray(query).flatten()), top_k])
             return [(row[0], float(row[2])) for row in cur.fetchall()]
 
 

@@ -887,22 +887,46 @@ class Transformer(Technique):
                 "[FIX] Call model.train(X, ...) first"
             )
 
-        # Single-sample forward (no batching needed for predict)
+        # Convert input to token IDs. Handle both single-sample (1-D)
+        # and batched (2-D) inputs. The previous implementation assumed
+        # single-sample and did `unsqueeze(0)` unconditionally, which
+        # made batched predict() crash with "too many values to unpack".
         ids = self._coerce_input_to_ids(x, self.tokenizer)
-        ids = ids[: self.max_seq_len]
-        if len(ids) == 0:
-            ids = np.array([0], dtype=np.int64)  # avoid empty
+        ids = np.asarray(ids)
+
+        # Handle batching: if ids is 2-D (batch, seq), keep it; if 1-D
+        # (single seq), add a batch dimension.
+        if ids.ndim == 1:
+            ids = ids[: self.max_seq_len]
+            if len(ids) == 0:
+                ids = np.array([0], dtype=np.int64)
+            ids_t = torch.tensor(ids, device=self.device, dtype=torch.long).unsqueeze(0)  # (1, T)
+        elif ids.ndim == 2:
+            # Batched: (B, T) — truncate each sequence to max_seq_len
+            ids = ids[:, : self.max_seq_len]
+            # Replace empty sequences with a single pad token
+            for i in range(ids.shape[0]):
+                if len(ids[i]) == 0:
+                    ids[i] = np.array([0], dtype=np.int64)
+            ids_t = torch.tensor(ids, device=self.device, dtype=torch.long)  # (B, T)
+        else:
+            raise ValueError(
+                f"[WHAT] Transformer.predict() got input with {ids.ndim} dimensions\n"
+                f"[WHY] Expected 1-D (single sequence) or 2-D (batch of sequences)\n"
+                f"[FIX] Reshape your input to (seq_len,) or (batch, seq_len)"
+            )
 
         self.net.eval()
         with torch.no_grad():
-            ids_t = torch.tensor(ids, device=self.device).unsqueeze(0)  # (1, T)
             if self.task_type == "causal_lm":
                 logits = self.net(ids_t, use_causal_mask=True)
-                return logits.cpu().numpy()  # (1, T, V)
+                return logits.cpu().numpy()  # (1, T, V) or (B, T, V)
             else:
                 logits = self.net(ids_t, use_causal_mask=False)
-                pred = int(torch.argmax(logits, dim=-1).item())
-                return pred
+                preds = torch.argmax(logits, dim=-1)  # (B,) or (1,)
+                if preds.shape[0] == 1:
+                    return int(preds.item())
+                return preds.cpu().numpy().tolist()
 
     def _forward_logits(self, token_ids):
         """Forward pass returning raw logits (used by inference/alignment methods).

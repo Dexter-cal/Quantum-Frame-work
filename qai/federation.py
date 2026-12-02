@@ -167,6 +167,17 @@ class Client:
             return {"coef": np.asarray(tech.coef_)}
         if hasattr(tech, "feature_importances_"):
             return {"feature_importance": np.asarray(tech.feature_importances_)}
+        # Try the qai regression technique's `w` attribute (a flat weight
+        # vector). The previous implementation missed this — it only looked
+        # for sklearn-style names, so a qai regression model returned {}
+        # and the federation silently did nothing.
+        if hasattr(tech, "w") and tech.w is not None:
+            w = np.asarray(tech.w)
+            if w.size > 0:
+                result = {"w": w}
+                if hasattr(tech, "b") and tech.b is not None:
+                    result["b"] = np.asarray(tech.b)
+                return result
         # Try torch net
         for attr in ("net", "model", "_m"):
             sub = getattr(tech, attr, None)
@@ -189,6 +200,18 @@ class Client:
                     tech.coefs_[i] = weights[key]
         elif hasattr(tech, "coef_") and "coef" in weights:
             tech.coef_ = weights["coef"]
+        elif hasattr(tech, "w") and "w" in weights:
+            # qai regression technique: w is the weight vector, b is the bias.
+            # NOTE: for an untrained model, tech.w is None. The previous
+            # implementation checked `if tech.w is not None` before setting,
+            # which meant weights were NEVER set on an untrained global model
+            # — the federation silently did nothing. Now we set unconditionally
+            # (the aggregated weights are valid even if the model started
+            # untrained).
+            w = np.asarray(weights["w"])
+            tech.w = w
+            if hasattr(tech, "b") and "b" in weights:
+                tech.b = np.asarray(weights["b"])
         else:
             # Try torch
             for attr in ("net", "model", "_m"):
@@ -203,6 +226,24 @@ class Client:
                     except Exception:
                         pass
                     break
+        # Mark the technique as trained so predict() works. The previous
+        # implementation didn't set the _trained flag, so after
+        # aggregating weights from clients and calling _set_weights on
+        # the global model, predict() would raise "called before train()".
+        # This is a real federation bug — the global model has valid
+        # weights but thinks it's untrained.
+        if hasattr(tech, "_trained"):
+            tech._trained = True
+        if hasattr(tech, "is_trained") and callable(tech.is_trained):
+            # Some techniques use a different flag name
+            try:
+                if not tech.is_trained():
+                    if hasattr(tech, "_trained"):
+                        tech._trained = True
+                    elif hasattr(tech, "trained"):
+                        tech.trained = True
+            except Exception:
+                pass
 
 
 # ============================================================================
@@ -228,9 +269,20 @@ class FedAvgAggregator(Aggregator):
         total_samples = sum(u.n_samples for u in updates)
         if total_samples == 0:
             return global_weights
+        # Determine the set of weight keys to aggregate. If global_weights
+        # is empty (untrained model — the initial template hasn't been
+        # trained yet), use the keys from the first client update that
+        # has non-empty weights. The previous implementation iterated
+        # over global_weights.keys(), which was empty for an untrained
+        # model, so the federation silently did nothing (delta=0 forever).
+        all_keys = set(global_weights.keys())
+        for u in updates:
+            all_keys.update(u.weights.keys())
+        if not all_keys:
+            return global_weights
         # Weighted average
         new_weights = {}
-        for key in global_weights.keys():
+        for key in all_keys:
             weighted_sum = None
             for u in updates:
                 if key not in u.weights:
@@ -242,7 +294,7 @@ class FedAvgAggregator(Aggregator):
                     weighted_sum += w
             if weighted_sum is not None:
                 new_weights[key] = weighted_sum
-            else:
+            elif key in global_weights:
                 new_weights[key] = global_weights[key]
         return new_weights
 
@@ -446,6 +498,16 @@ class FederatedServer:
             # 1. CLIP the update to max_grad_norm (L2). This is the step
             #    that bounds sensitivity — without it, sigma is meaningless.
             clip_norm = float(self.config.dp_max_grad_norm)
+            # Edge case: if the client's weights dict is empty (happens
+            # when the model doesn't expose weights in a format
+            # Client._get_weights recognizes — e.g. a regression model
+            # whose `w` attribute isn't named `coef_` or `coefs_`), skip
+            # clipping+noise for this update. The aggregation step will
+            # handle the empty dict correctly (it just won't update those
+            # keys). The previous implementation crashed with
+            # `ValueError: need at least one array to concatenate`.
+            if not u.weights:
+                continue
             # Compute the L2 norm across ALL tensors in this update (the
             # update is a single flat vector in the formal DP model).
             flat = np.concatenate([np.asarray(u.weights[k], dtype=np.float64).ravel()
@@ -473,9 +535,20 @@ class FederatedServer:
     def _weight_distance(w1: Dict[str, np.ndarray], w2: Dict[str, np.ndarray]) -> float:
         """L2 distance between two weight dicts."""
         total = 0.0
-        for key in w1:
-            if key in w2 and w1[key].shape == w2[key].shape:
-                total += float(np.sum((w1[key] - w2[key]) ** 2))
+        # Iterate over the UNION of keys — the previous implementation
+        # only iterated over w1, so if w1 was empty (untrained model
+        # on the first round) the distance was always 0 even if w2
+        # had non-trivial weights.
+        all_keys = set(w1.keys()) | set(w2.keys())
+        for key in all_keys:
+            if key in w1 and key in w2:
+                a, b = np.asarray(w1[key]), np.asarray(w2[key])
+                if a.shape == b.shape:
+                    total += float(np.sum((a - b) ** 2))
+            elif key in w1:
+                total += float(np.sum(np.asarray(w1[key]) ** 2))
+            elif key in w2:
+                total += float(np.sum(np.asarray(w2[key]) ** 2))
         return float(np.sqrt(total))
 
     def stats(self) -> Dict[str, Any]:

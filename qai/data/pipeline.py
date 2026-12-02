@@ -656,7 +656,23 @@ class DatabaseConnection:
         return []
 
     def table_info(self, table: str) -> "DataPipeline":
-        """Get info about a table."""
+        """Get info about a table.
+
+        Security: validates the table name against a strict identifier
+        pattern before interpolating it into SQL. The previous
+        implementation used ``f"PRAGMA table_info({table})"`` which
+        allowed SQL injection via the table parameter.
+        """
+        import re
+        if not re.match(r"^[A-Za-z_][A-Za-z0-9_]{0,62}$", table):
+            raise ValueError(
+                f"[WHAT] Invalid table name: {table!r}\n"
+                f"[WHY] Table names must be valid SQL identifiers "
+                f"(start with letter/underscore, alphanumeric + "
+                f"underscore, max 63 chars). The previous implementation "
+                f"used f-string interpolation, allowing SQL injection.\n"
+                f"[FIX] Use a safe table name like 'users' or 'my_table'."
+            )
         return self.query(f"PRAGMA table_info({table})" if self.db_type == "sqlite"
                            else f"DESCRIBE {table}")
 
