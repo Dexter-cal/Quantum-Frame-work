@@ -997,19 +997,39 @@ class WorkflowGraph:
 
     @classmethod
     def from_dict(cls, d: dict) -> "WorkflowGraph":
+        """Load a graph from a dict.
+
+        Bug fix: the previous implementation silently swallowed all
+        node/edge loading errors with `except Exception: continue`,
+        so a corrupt JSON file would produce a graph with missing
+        nodes/edges and NO warning. Now it collects errors and
+        emits a warning so the user knows something went wrong.
+        """
+        import warnings as _warnings
         g = cls(name=d.get("name", "workflow"))
+        node_errors = []
+        edge_errors = []
         for nd in d.get("nodes", []):
             try:
                 g.add_node(WorkflowNode.from_dict(nd))
             except Exception as e:
-                # Skip nodes that reference unregistered custom callables
-                # so a corrupt / partial JSON doesn't break the whole load.
-                continue
+                node_errors.append(f"node {nd.get('node_id', '?')}: {e}")
         for ed in d.get("edges", []):
             try:
                 g.add_edge(WorkflowEdge.from_dict(ed))
-            except Exception:
-                continue
+            except Exception as e:
+                edge_errors.append(f"edge {ed.get('source_node_id', '?')}: {e}")
+        if node_errors or edge_errors:
+            all_errors = node_errors + edge_errors
+            _warnings.warn(
+                f"[qai.workflow] WorkflowGraph.from_dict() skipped "
+                f"{len(node_errors)} node(s) and {len(edge_errors)} edge(s) "
+                f"due to errors:\n" +
+                "\n".join(f"  - {e}" for e in all_errors[:10]) +
+                (f"\n  ... and {len(all_errors) - 10} more"
+                 if len(all_errors) > 10 else ""),
+                stacklevel=2,
+            )
         return g
 
     def save(self, path: str) -> str:
