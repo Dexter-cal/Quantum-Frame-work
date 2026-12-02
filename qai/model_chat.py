@@ -352,7 +352,7 @@ class _ChatHandler(BaseHTTPRequestHandler):
         body = {}
         if length > 0:
             try: body = json.loads(self.rfile.read(length))
-            except: pass
+            except Exception: pass
         if path == "/api/predict":
             self._handle_predict(body)
         elif path == "/api/explain":
@@ -501,7 +501,7 @@ def chat_with_model(model, port: int = 8770, host: str = "127.0.0.1",
 
     if open_browser:
         try: webbrowser.open(url)
-        except: pass
+        except Exception: pass
 
     # SIGINT only works in the main thread; skip if we're in a worker
     if threading.current_thread() is threading.main_thread():

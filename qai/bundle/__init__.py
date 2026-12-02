@@ -522,8 +522,29 @@ def save_bundle(
                     if name in candidate_values:
                         if _is_jsonable_constant(candidate_values[name]):
                             captured_constants[name] = candidate_values[name]
-            except (TypeError, NameError):
-                pass
+                        # else: the value exists but isn't JSON-serializable
+                        # (e.g. a class instance, a function, a file handle).
+                        # This is expected for some deps — we just can't
+                        # serialize them. The user must provide them at load
+                        # time via the `requires` mechanism.
+                    # else: the name is in the closure but not in the
+                    # candidate_values dict — this happens when a nonlocal
+                    # was deleted or is otherwise inaccessible. The function
+                    # will fail with NameError at load time. Record it.
+            except (TypeError, NameError) as e:
+                # getclosurevars can fail for C functions, builtins, or
+                # functions with broken __wrapped__ chains. Don't crash
+                # the save — but warn so the user knows the constants
+                # won't travel with the bundle.
+                import warnings as _warnings
+                _warnings.warn(
+                    f"[qai] save_bundle(): could not capture closure vars for "
+                    f"logic function {fn.__name__!r}: {type(e).__name__}: {e}. "
+                    f"The function's module-level constants will NOT travel "
+                    f"with the bundle. At load time, you must inject them "
+                    f"manually via fn.__globals__ or the `requires` mechanism.",
+                    stacklevel=2,
+                )
 
             # Include `requires` from logic_metadata if set
             requires = (getattr(fn, "logic_metadata", {}) or {}).get("requires", [])

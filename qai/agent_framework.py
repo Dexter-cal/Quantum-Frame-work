@@ -19,7 +19,7 @@ Usage:
         '''Evaluate a math expression.'''
         try:
             return str(eval(expression))
-        except:
+        except Exception:
             return "Error"
 
     @qai.Tool

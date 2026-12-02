@@ -177,7 +177,7 @@ def health_check(model, X=None, y=None) -> Dict[str, Any]:
                 })
             finally:
                 try: _os.unlink(path)
-                except: pass
+                except Exception: pass
         except Exception as e:
             checks.append({
                 "name": "save_load",

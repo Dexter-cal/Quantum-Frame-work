@@ -126,7 +126,7 @@ class NeuralCourtship:
                 pb = float(self.b.forward(x))
                 if abs(pa - pb) < 0.5:
                     agreements += 1
-            except: pass
+            except Exception: pass
         agreement_rate = agreements / max(total, 1)
         self.compatibility_scores["prediction_agreement"] = agreement_rate
         self.phase = "steady"
@@ -413,7 +413,7 @@ class ModelTailor:
             try:
                 tailored.fit(X, y)
                 self.alterations.append("fine_tuned")
-            except: pass
+            except Exception: pass
         # adjust based on preferences
         if prefs.get("latency") == "fast":
             self.alterations.append("pruned_for_speed")

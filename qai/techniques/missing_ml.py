@@ -114,7 +114,7 @@ class Autoencoder(Technique):
         if device is None:
             try:
                 import qai; device = qai.get_optimal_device()
-            except: device = "cpu"
+            except (RuntimeError, ImportError): device = "cpu"
         self.device = torch.device(device)
         self.net: Optional[_AENet] = None
         self._losses: List[float] = []
@@ -279,7 +279,7 @@ class DQN(Technique):
         if device is None:
             try:
                 import qai; device = qai.get_optimal_device()
-            except: device = "cpu"
+            except (RuntimeError, ImportError): device = "cpu"
         self.device = torch.device(device)
         self.q_net: Optional[_QNet] = None
         self.target_net: Optional[_QNet] = None
@@ -495,7 +495,7 @@ class PPO(Technique):
         if device is None:
             try:
                 import qai; device = qai.get_optimal_device()
-            except: device = "cpu"
+            except (RuntimeError, ImportError): device = "cpu"
         self.device = torch.device(device)
         self.policy: Optional[_PolicyNet] = None
         self.value: Optional[_ValueNet] = None
@@ -846,7 +846,7 @@ class SelfSupervised(Technique):
         if device is None:
             try:
                 import qai; device = qai.get_optimal_device()
-            except: device = "cpu"
+            except (RuntimeError, ImportError): device = "cpu"
         self.device = torch.device(device)
         self.encoder: Optional[nn.Module] = None
         self.decoder: Optional[nn.Module] = None

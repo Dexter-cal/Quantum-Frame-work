@@ -98,13 +98,13 @@ class DataCleaner:
             converted = pd.to_numeric(series, errors="coerce")
             if converted.notna().sum() > series.notna().sum() * 0.8:
                 return converted
-        except: pass
+        except Exception: pass
         # try datetime
         try:
             converted = pd.to_datetime(series, errors="coerce")
             if converted.notna().sum() > series.notna().sum() * 0.8:
                 return converted
-        except: pass
+        except Exception: pass
         return series
 
 

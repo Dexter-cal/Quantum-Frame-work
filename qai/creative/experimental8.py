@@ -88,17 +88,17 @@ class ModelOrganism:
     def _get_weights(self) -> Dict[str, np.ndarray]:
         if hasattr(self.model, "state_dict"):
             try: return {k: np.asarray(v) for k, v in self.model.state_dict().items()}
-            except: pass
+            except Exception: pass
         if hasattr(self.model, "technique") and hasattr(self.model.technique, "state_dict"):
             try: return {k: np.asarray(v) for k, v in self.model.technique.state_dict().items()}
-            except: pass
+            except Exception: pass
         out = {}
         for name in dir(self.model):
             if not name.startswith("_"):
                 try:
                     val = getattr(self.model, name)
                     if isinstance(val, np.ndarray) and val.size > 0: out[name] = val
-                except: pass
+                except Exception: pass
         return out
 
     def status(self) -> Dict[str, Any]:
@@ -397,7 +397,7 @@ class ModelCourt:
                 pred = self.model.forward(X[i])
                 if y is not None and pred == y[i]:
                     clean_correct += 1
-            except: pass
+            except Exception: pass
         defense_evidence = {"clean_accuracy": clean_correct / max(min(len(X), 20), 1)}
         # verdict
         n_failures = len([e for e in evidence if e["type"] in ("adversarial", "crash")])

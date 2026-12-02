@@ -231,7 +231,7 @@ class DataPipeline:
             values = []
             for row in self.data:
                 try: values.append(float(row[i]))
-                except: pass
+                except Exception: pass
             if values:
                 arr = np.array(values)
                 numeric_cols[col] = {
@@ -250,7 +250,7 @@ class DataPipeline:
             for row in self.data:
                 if i < len(row) and row[i] is not None and row[i] != "":
                     try: values.append(float(row[i]))
-                    except: pass
+                    except Exception: pass
             if not values:
                 continue
             fill_value = 0.0
@@ -288,7 +288,7 @@ class DataPipeline:
         values = []
         for row in self.data:
             try: values.append(float(row[col_idx]))
-            except: pass
+            except Exception: pass
         if not values:
             return self
         arr = np.array(values)
@@ -407,7 +407,7 @@ class DataPipeline:
             if target_idx >= 0:
                 X.append([float(row[i]) for i in range(len(row)) if i != target_idx])
                 try: y.append(float(row[target_idx]))
-                except: y.append(0.0)
+                except Exception: y.append(0.0)
             else:
                 X.append([float(v) for v in row])
                 y.append(0.0)
@@ -434,7 +434,7 @@ class DataPipeline:
         predictions = []
         for x in X_test:
             try: predictions.append(float(self.model.forward(x)))
-            except: predictions.append(0.0)
+            except Exception: predictions.append(0.0)
         predictions = np.array(predictions)
         if metric == "mse":
             score = float(np.mean((predictions - y_test) ** 2))
@@ -773,7 +773,7 @@ class SchemaBuilder:
             # type check
             if spec["type"] != Any and not isinstance(value, spec["type"]):
                 try: data[name] = spec["type"](value)
-                except: errors.append(f"{name}: expected {spec['type'].__name__}, got {type(value).__name__}")
+                except Exception: errors.append(f"{name}: expected {spec['type'].__name__}, got {type(value).__name__}")
             # min/max
             if spec["min_value"] is not None and value < spec["min_value"]:
                 errors.append(f"{name}: value {value} < min {spec['min_value']}")

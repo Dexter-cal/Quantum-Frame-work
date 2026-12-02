@@ -347,7 +347,7 @@ class PseudoLabeler:
                     p = p / p.sum()
                     preds.append(int(p.argmax()))
                     probs.append(float(p.max()))
-                except:
+                except Exception:
                     preds.append(-1)
                     probs.append(0.0)
             # add high-confidence predictions to training set
@@ -783,7 +783,7 @@ class SuperchargedForest(Technique):
             try:
                 self.calibrated = CalibratedClassifierCV(self.rf, cv=3)
                 self.calibrated.fit(X, y)
-            except: pass
+            except Exception: pass
         self._trained = True
         return self
 

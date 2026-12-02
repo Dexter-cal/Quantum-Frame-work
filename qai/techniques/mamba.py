@@ -319,7 +319,7 @@ class Mamba(Technique):
         if device is None:
             try:
                 import qai; device = qai.get_optimal_device()
-            except: device = "cpu"
+            except (RuntimeError, ImportError): device = "cpu"
         self.device = torch.device(device)
 
         self.net: Optional[_MambaNet] = None

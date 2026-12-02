@@ -93,7 +93,7 @@ class GAN(Technique):
         if device is None:
             try:
                 import qai; device = qai.get_optimal_device()
-            except: device = "cpu"
+            except (RuntimeError, ImportError): device = "cpu"
         self.device = torch.device(device)
         self.G: Optional[_GANGenerator] = None
         self.D: Optional[_GANDiscriminator] = None
@@ -268,7 +268,7 @@ class VAE(Technique):
         if device is None:
             try:
                 import qai; device = qai.get_optimal_device()
-            except: device = "cpu"
+            except (RuntimeError, ImportError): device = "cpu"
         self.device = torch.device(device)
         self.encoder: Optional[_VAEEncoder] = None
         self.decoder: Optional[_VAEDecoder] = None
@@ -452,7 +452,7 @@ class Diffusion(Technique):
         if device is None:
             try:
                 import qai; device = qai.get_optimal_device()
-            except: device = "cpu"
+            except (RuntimeError, ImportError): device = "cpu"
         self.device = torch.device(device)
         self.net: Optional[_DiffusionNet] = None
         self._losses: List[float] = []

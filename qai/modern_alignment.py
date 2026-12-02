@@ -421,7 +421,7 @@ class RLVRTrainer:
             try:
                 predicted = int(text.split('Answer:')[-1].strip())
                 return 1.0 if predicted == answer else 0.0
-            except:
+            except Exception:
                 return 0.0
 
         rlvr = qai.RLVRTrainer(model=m, reward_fn=math_reward, beta=0.04)

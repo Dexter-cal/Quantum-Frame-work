@@ -310,12 +310,31 @@ class Model:
             self.input_schema.validate(x_val, context="prediction input")
 
         # Auto-switch torch sub-components to eval mode for inference
-        # (critical for BatchNorm/Dropout — they behave differently in train mode)
+        # (critical for BatchNorm/Dropout — they behave differently in train mode).
+        # SECURITY/CORRECTNESS: the previous implementation swallowed ALL exceptions
+        # from technique.eval() with `except Exception: pass`. If eval() failed
+        # (e.g. because the technique's eval method has a bug, or the torch model
+        # is in a bad state), the model would SILENTLY stay in train mode — meaning
+        # BatchNorm would update running stats from the prediction input, and
+        # Dropout would randomly zero out features during inference. The user would
+        # get wrong predictions with no warning. Now we warn loudly instead.
         if hasattr(self.technique, "eval"):
             try:
                 self.technique.eval()
-            except Exception:
-                pass
+            except Exception as e:
+                # Don't raise — the technique might still produce a correct
+                # prediction even without eval mode (e.g. a technique with no
+                # BatchNorm/Dropout). But DO warn, so the user knows something
+                # is wrong and can investigate.
+                import warnings as _warnings
+                _warnings.warn(
+                    f"[qai] predict(): failed to switch technique to eval mode: "
+                    f"{type(e).__name__}: {e}. The model may produce incorrect "
+                    f"predictions if it uses BatchNorm or Dropout (they behave "
+                    f"differently in train mode). Check qai/techniques/"
+                    f"{self.technique_name}.py for the eval() implementation.",
+                    stacklevel=2,
+                )
 
         self._last_input = self._snapshot(x)
         result = self.technique.forward(x_val, **kwargs)
@@ -791,7 +810,7 @@ class Model:
         n = min(len(X), 500)
         for i in range(n):
             try: preds.append(self.predict(X[i]))
-            except: preds.append(None)
+            except Exception: preds.append(None)
         preds = np.array([p if p is not None else -1 for p in preds])
         y_eval = y[:n]
         if metrics is None:
