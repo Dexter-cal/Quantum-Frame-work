@@ -54,7 +54,7 @@ class StandardScaler:
     def transform(self, X):
         X = np.asarray(X, dtype=float)
         if self.mean_ is None or self.scale_ is None:
-            raise RuntimeError("StandardScaler must be fitted before transforming data.")
+            raise RuntimeError("[WHAT] StandardScaler not fitted\n[WHY] fit() or fit_transform() must be called first\n[FIX] Call scaler.fit(X) before scaler.transform(X)")
         return (X - self.mean_) / self.scale_
 
     def fit_transform(self, X):
@@ -77,7 +77,7 @@ class LabelEncoder:
 
     def transform(self, y):
         if self.classes_ is None:
-            raise RuntimeError("LabelEncoder must be fitted before transforming labels.")
+            raise RuntimeError("[WHAT] LabelEncoder not fitted\n[WHY] fit() must be called first\n[FIX] Call encoder.fit(y) before encoder.transform(y)")
         return np.array([self._mapping[item] for item in y])
 
     def fit_transform(self, y):
@@ -85,7 +85,7 @@ class LabelEncoder:
 
     def inverse_transform(self, y_encoded):
         if self.classes_ is None:
-            raise RuntimeError("LabelEncoder must be fitted before inverse transforming.")
+            raise RuntimeError("[WHAT] LabelEncoder not fitted\n[WHY] fit() must be called first\n[FIX] Call encoder.fit(y) before encoder.inverse_transform(y)")
         return [self._inverse[idx] for idx in y_encoded]
 
 
@@ -93,7 +93,7 @@ class SimpleImputer:
     """Imputes missing values (np.nan) with column mean or median strategies."""
     def __init__(self, strategy="mean"):
         if strategy not in ("mean", "median"):
-            raise ValueError("strategy must be either 'mean' or 'median'")
+            raise ValueError("[WHAT] Invalid imputer strategy\n[WHY] Strategy must be 'mean' or 'median'\n[FIX] Pass strategy='mean' or strategy='median'")
         self.strategy = strategy
         self.fill_values_ = None
 
@@ -115,7 +115,7 @@ class SimpleImputer:
     def transform(self, X):
         X = np.array(X, dtype=float, copy=True)
         if self.fill_values_ is None:
-            raise RuntimeError("SimpleImputer must be fitted before transform.")
+            raise RuntimeError("[WHAT] SimpleImputer not fitted\n[WHY] fit() must be called first\n[FIX] Call imputer.fit(X) before imputer.transform(X)")
         for col_idx in range(X.shape[1]):
             nan_mask = np.isnan(X[:, col_idx])
             X[nan_mask, col_idx] = self.fill_values_[col_idx]
@@ -128,7 +128,7 @@ class SimpleImputer:
 def clean_dataset(X, y=None, impute_strategy="mean", scale=True):
     """Automated dataset cleaning: handles missing values, encodes labels, and scales features in one call."""
     if not isinstance(X, (list, np.ndarray)):
-        raise TypeError("X must be a list or numpy array")
+        raise TypeError("[WHAT] Invalid input type\n[WHY] clean_dataset() expects a list or numpy array\n[FIX] Convert your input to a list or np.array first")
 
     X_arr = np.asarray(X, dtype=float)
     if np.isnan(X_arr).any():
@@ -248,7 +248,7 @@ class VarianceThreshold:
     def transform(self, X: Any) -> np.ndarray:
         X_arr = np.array(X)
         if self.selected_indices_ is None:
-            raise RuntimeError("VarianceThreshold is not fitted yet.")
+            raise RuntimeError("[WHAT] VarianceThreshold not fitted\n[WHY] fit() must be called first\n[FIX] Call vt.fit(X) before vt.transform(X)")
         if len(self.selected_indices_) == 0:
             return np.empty((X_arr.shape[0], 0))
         return X_arr[:, self.selected_indices_]
@@ -280,7 +280,7 @@ class SelectKBest:
     def transform(self, X: Any) -> np.ndarray:
         X_arr = np.array(X)
         if self.selected_indices_ is None:
-            raise RuntimeError("SelectKBest is not fitted yet.")
+            raise RuntimeError("[WHAT] SelectKBest not fitted\n[WHY] fit() must be called first\n[FIX] Call skb.fit(X, y) before skb.transform(X)")
         return X_arr[:, self.selected_indices_]
 
     def fit_transform(self, X: Any, y: Any) -> np.ndarray:
@@ -300,7 +300,7 @@ class MaxAbsScaler:
 
     def transform(self, X: Any) -> np.ndarray:
         if self.max_abs_ is None:
-            raise RuntimeError("MaxAbsScaler is not fitted.")
+            raise RuntimeError("[WHAT] MaxAbsScaler not fitted\n[WHY] fit() must be called first\n[FIX] Call scaler.fit(X) before scaler.transform(X)")
         return np.array(X, dtype=float) / self.max_abs_
 
     def fit_transform(self, X: Any, y: Any = None) -> np.ndarray:
@@ -320,7 +320,7 @@ class OrdinalEncoder:
     def transform(self, X: Any) -> np.ndarray:
         X_arr = np.array(X, dtype=object)
         if not self.categories_:
-            raise RuntimeError("OrdinalEncoder is not fitted.")
+            raise RuntimeError("[WHAT] OrdinalEncoder not fitted\n[WHY] fit() must be called first\n[FIX] Call encoder.fit(X) before encoder.transform(X)")
         out = np.zeros(X_arr.shape, dtype=int)
         for col in range(X_arr.shape[1]):
             mapping = {val: idx for idx, val in enumerate(self.categories_[col])}
@@ -356,7 +356,7 @@ class TargetEncoder:
     def transform(self, X: Any) -> np.ndarray:
         X_arr = np.array(X, dtype=object)
         if not self.mappings_:
-            raise RuntimeError("TargetEncoder is not fitted.")
+            raise RuntimeError("[WHAT] TargetEncoder not fitted\n[WHY] fit() must be called first\n[FIX] Call encoder.fit(X, y) before encoder.transform(X)")
         out = np.zeros(X_arr.shape, dtype=float)
         for col in range(X_arr.shape[1]):
             out[:, col] = [self.mappings_[col].get(val, 0.0) for val in X_arr[:, col]]
@@ -383,7 +383,7 @@ class KBinsDiscretizer:
     def transform(self, X: Any) -> np.ndarray:
         X_arr = np.array(X, dtype=float)
         if not self.bin_edges_:
-            raise RuntimeError("KBinsDiscretizer is not fitted.")
+            raise RuntimeError("[WHAT] KBinsDiscretizer not fitted\n[WHY] fit() must be called first\n[FIX] Call discretizer.fit(X) before discretizer.transform(X)")
         out = np.zeros(X_arr.shape, dtype=int)
         for col in range(X_arr.shape[1]):
             out[:, col] = np.digitize(X_arr[:, col], self.bin_edges_[col][1:-1])

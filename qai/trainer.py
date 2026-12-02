@@ -677,9 +677,17 @@ class Trainer:
     # Helpers
     # ------------------------------------------------------------------
     def _iter_batches(self):
-        """Yield (X_batch, y_batch) tuples."""
-        X = self.train_data
+        """Yield (X_batch, y_batch) tuples.
+
+        Bug fix: the previous implementation used numpy fancy indexing
+        (X[batch_idx]) which works for numpy arrays but crashes for
+        Python lists (list[np.array([0,1,2])] raises TypeError).
+        Now converts X and y to numpy arrays first.
+        """
+        X = np.asarray(self.train_data) if not hasattr(self.train_data, '__getitem__') or isinstance(self.train_data, list) else self.train_data
         y = self.train_targets
+        if y is not None and isinstance(y, list):
+            y = np.asarray(y)
         n = len(X) if hasattr(X, "__len__") else 1
         indices = np.random.permutation(n)
         for i in range(0, n, self.batch_size):
@@ -689,7 +697,16 @@ class Trainer:
             yield X_batch, y_batch
 
     def _compute_loss(self, X_batch, y_batch):
-        """Compute loss for a batch."""
+        """Compute loss for a batch.
+
+        Bug fix: the previous implementation caught ALL exceptions and
+        returned torch.tensor(0.0) — meaning if the loss computation
+        had ANY issue (wrong dtype, shape mismatch, missing method),
+        training would silently do nothing (loss=0 → no gradient → no
+        learning). Now logs the error so the user knows training is
+        broken, and only returns 0 as a fallback to avoid crashing
+        the training loop entirely.
+        """
         import torch
         tech = self.model.technique
 
@@ -698,10 +715,8 @@ class Trainer:
             return tech.compute_loss(X_batch, y_batch)
 
         # Generic: forward + standard loss
-        # For classification
         if y_batch is not None:
             try:
-                # Try forward to get logits
                 X_t = torch.as_tensor(np.asarray(X_batch), dtype=torch.float32)
                 if hasattr(tech, "_forward"):
                     logits = tech._forward(X_t)
@@ -710,6 +725,9 @@ class Trainer:
                     if isinstance(result, torch.Tensor):
                         logits = result
                     else:
+                        import warnings as _w
+                        _w.warn(f"[qai.Trainer] forward() returned {type(result).__name__}, "
+                                f"not a Tensor — loss=0, no learning will happen")
                         return torch.tensor(0.0, requires_grad=True)
                 else:
                     return torch.tensor(0.0, requires_grad=True)
@@ -719,6 +737,16 @@ class Trainer:
                     logits = logits.view(y_t.shape[0], -1)
                 return torch.nn.functional.cross_entropy(logits, y_t)
             except Exception as e:
+                # Don't silently return 0 — warn so the user knows
+                # training is broken. Still return 0 to avoid crashing
+                # the loop (the user can fix the issue and retrain).
+                import warnings as _w
+                _w.warn(
+                    f"[qai.Trainer] loss computation failed: {type(e).__name__}: {e}. "
+                    f"Returning loss=0 — NO LEARNING WILL HAPPEN until this is fixed. "
+                    f"Check that the model's forward() returns logits with the right shape.",
+                    stacklevel=2,
+                )
                 return torch.tensor(0.0, requires_grad=True)
         # Unsupervised
         return torch.tensor(0.0, requires_grad=True)
