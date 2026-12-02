@@ -120,8 +120,9 @@ def _normalize_format(fmt: Optional[str]) -> str:
     """
     if fmt is None:
         raise ValueError(
-            "[qai.conversion] format is None. "
-            f"Supported formats: {supported_formats()}"
+            f"[WHAT] Export format is None\n"
+            f"[WHY] No format was specified for the conversion\n"
+            f"[FIX] Specify a format. Supported formats: {supported_formats()}"
         )
     key = fmt.strip().lower().lstrip(".")
     if key in SUPPORTED_FORMATS:
@@ -129,8 +130,9 @@ def _normalize_format(fmt: Optional[str]) -> str:
     if key in _FORMAT_ALIASES:
         return _FORMAT_ALIASES[key]
     raise ValueError(
-        f"[qai.conversion] Unsupported format '{fmt}'. "
-        f"Supported formats: {supported_formats()}"
+        f"[WHAT] Unsupported export format '{fmt}'\n"
+        f"[WHY] '{fmt}' is not in the list of supported formats\n"
+        f"[FIX] Use one of: {supported_formats()}"
     )
 
 
@@ -469,8 +471,9 @@ class ONNXExporter(_BaseExporter):
         # --- unknown ---
         kind = _detect_model_kind(model)
         raise TypeError(
-            f"[qai.conversion] Cannot export {type(model).__name__} (kind='{kind}') to ONNX. "
-            f"No torch.nn.Module or sklearn estimator was detected on the model."
+            f"[WHAT] Cannot export {type(model).__name__} (kind='{kind}') to ONNX\n"
+            f"[WHY] No torch.nn.Module or sklearn estimator was detected on the model\n"
+            f"[FIX] Ensure the model has a .net (torch) or .model (sklearn) attribute"
         )
 
 
@@ -497,8 +500,9 @@ class TorchScriptExporter(_BaseExporter):
         if torch_model is None:
             kind = _detect_model_kind(model)
             raise TypeError(
-                f"[qai.conversion] Cannot export {type(model).__name__} (kind='{kind}') "
-                f"to TorchScript: no torch.nn.Module was detected."
+                f"[WHAT] Cannot export {type(model).__name__} (kind='{kind}') to TorchScript\n"
+                f"[WHY] No torch.nn.Module was detected on the model\n"
+                f"[FIX] Ensure the model has a .net attribute that is a torch.nn.Module"
             )
         torch_model.eval()
 
@@ -566,8 +570,9 @@ class SafeTensorsExporter(_BaseExporter):
         weights = self._extract_weights(model)
         if not weights:
             raise ValueError(
-                f"[qai.conversion] Cannot export {type(model).__name__} to safetensors: "
-                f"no extractable weights (state_dict() returned nothing useful)."
+                f"[WHAT] Cannot export {type(model).__name__} to safetensors\n"
+                f"[WHY] No extractable weights — state_dict() returned nothing useful\n"
+                f"[FIX] Ensure the model has a torch.nn.Module with parameters"
             )
 
         # Prefer torch tensors (preserves dtype/device info) when possible.
@@ -736,8 +741,9 @@ class TFLiteExporter(_BaseExporter):
                 converter = tf.lite.TFLiteConverter.from_saved_model(model)
             else:
                 raise TypeError(
-                    f"[qai.conversion] Cannot export {type(model).__name__} to TFLite: "
-                    f"no Keras model or SavedModel path was found."
+                    f"[WHAT] Cannot export {type(model).__name__} to TFLite\n"
+                    f"[WHY] No Keras model or SavedModel path was found\n"
+                    f"[FIX] Provide a Keras model or a TensorFlow SavedModel directory path"
                 )
 
         if kwargs.get("quantize", False):
@@ -799,7 +805,9 @@ class CoreMLExporter(_BaseExporter):
                 return path
             except Exception as e:
                 raise RuntimeError(
-                    f"[qai.conversion] CoreML conversion (torch path) failed: {e}"
+                    f"[WHAT] CoreML conversion (torch path) failed\n"
+                    f"[WHY] {e}\n"
+                    f"[FIX] Check that the model is a valid torch.nn.Module and coremltools is installed"
                 )
 
         # --- sklearn path ---
@@ -812,13 +820,16 @@ class CoreMLExporter(_BaseExporter):
                 return path
             except Exception as e:
                 raise RuntimeError(
-                    f"[qai.conversion] CoreML conversion (sklearn path) failed: {e}"
+                    f"[WHAT] CoreML conversion (sklearn path) failed\n"
+                    f"[WHY] {e}\n"
+                    f"[FIX] Check that the model is a valid sklearn estimator and coremltools is installed"
                 )
 
         kind = _detect_model_kind(model)
         raise TypeError(
-            f"[qai.conversion] Cannot export {type(model).__name__} (kind='{kind}') "
-            f"to CoreML: no torch.nn.Module or sklearn estimator detected."
+            f"[WHAT] Cannot export {type(model).__name__} (kind='{kind}') to CoreML\n"
+            f"[WHY] No torch.nn.Module or sklearn estimator detected\n"
+            f"[FIX] Ensure the model has a .net (torch) or .model (sklearn) attribute"
         )
 
 

@@ -85,17 +85,43 @@ Final Answer: <the answer>
 Reply:"""
 
     def _parse_response(self, response: str) -> Dict[str, str]:
+        """Parse LLM response, handling multi-line Action Input values.
+
+        Bug fix: the previous implementation parsed line-by-line, so
+        multi-line JSON in 'Action Input:' was truncated to the first
+        line and failed to parse. Now we capture everything after
+        'Action Input:' until the next keyword or end of response.
+        """
         lines = response.strip().split("\n")
         result: Dict[str, str] = {}
-        for line in lines:
+        i = 0
+        while i < len(lines):
+            line = lines[i]
             if line.startswith("Thought:"):
                 result["thought"] = line[len("Thought:"):].strip()
             elif line.startswith("Action:"):
                 result["action"] = line[len("Action:"):].strip()
             elif line.startswith("Action Input:"):
-                result["action_input"] = line[len("Action Input:"):].strip()
+                # Capture this line + all following lines until we hit
+                # another keyword (Thought:/Action:/Final Answer:) or end.
+                first_part = line[len("Action Input:"):].strip()
+                collected = [first_part]
+                j = i + 1
+                while j < len(lines):
+                    nxt = lines[j]
+                    if (nxt.startswith("Thought:") or
+                        nxt.startswith("Action:") or
+                        nxt.startswith("Final Answer:") or
+                        nxt.startswith("Action Input:")):
+                        break
+                    collected.append(nxt)
+                    j += 1
+                result["action_input"] = "\n".join(collected).strip()
+                i = j
+                continue
             elif line.startswith("Final Answer:"):
                 result["final_answer"] = line[len("Final Answer:"):].strip()
+            i += 1
         return result
 
     def run(self, query: str) -> Dict[str, Any]:
@@ -255,10 +281,16 @@ Generate thought branch #{branch_idx} (a different angle than previous branches)
                     full_thought = (thought + " " + new_thought).strip()
                     new_score = self._evaluate(query, full_thought)
                     candidates.append((full_thought, new_score))
+            # If no candidates (e.g. branching=0), keep the current beam
+            # instead of crashing on beam[0] below.
+            if not candidates:
+                break
             # keep top beam_width
             candidates.sort(key=lambda x: -x[1])
             beam = candidates[:self.beam_width]
             tree_log.append({"depth": depth, "beam": beam})
+        # beam is guaranteed non-empty (starts with [("", 0.0)] and
+        # only grows or stays the same)
         best_thought, best_score = beam[0]
         return {"answer": best_thought, "score": best_score, "tree": tree_log}
 
@@ -421,14 +453,30 @@ class A2AProtocol:
         self.mailboxes[agent.name] = []
 
     def send(self, msg: A2AMessage) -> None:
-        if msg.recipient not in self.agents and msg.message_type != "broadcast":
-            raise ValueError(f"Unknown recipient '{msg.recipient}'")
+        """Send a message. For direct messages, the recipient must be
+        registered. For broadcasts, the message goes to all registered
+        agents except the sender.
+
+        Bug fix: the previous implementation rejected ANY message to an
+        unregistered recipient, including responses in the request()
+        method. If agent A (registered) sends a request to agent B
+        (registered), B's response goes back to A — but if A was the
+        original caller (not registered as an agent), the response
+        send() would raise. Now we allow sends to unregistered
+        recipients (the message is logged but not delivered to a
+        mailbox), and only reject direct messages where the recipient
+        is unknown AND it's not a response.
+        """
+        if msg.message_type not in ("broadcast", "response"):
+            if msg.recipient not in self.agents:
+                raise ValueError(f"Unknown recipient '{msg.recipient}'")
         self.message_log.append(msg)
         if msg.message_type == "broadcast":
             for name in self.agents:
                 if name != msg.sender:
                     self.mailboxes[name].append(msg)
-        else:
+        elif msg.recipient in self.agents:
+            # Only deliver to registered agents' mailboxes
             self.mailboxes[msg.recipient].append(msg)
 
     def request(self, sender: str, recipient: str, content: str) -> str:

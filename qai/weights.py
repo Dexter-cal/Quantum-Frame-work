@@ -184,7 +184,13 @@ def save_weights(model: Any, path: str,
 
     weights = _extract_weights(model)
     if not weights:
-        raise ValueError("model has no extractable weights")
+        raise ValueError(
+            "[WHAT] Model has no extractable weights\n"
+            "[WHY] _extract_weights() returned an empty dict — the model "
+            "doesn't expose weights in a recognized format\n"
+            "[FIX] Ensure the model has a .technique.w (qai regression), "
+            ".technique.coef_ (sklearn), or .technique.net (torch) attribute"
+        )
 
     # build metadata
     metadata = {
@@ -371,7 +377,11 @@ def edit_weights(path: str, layer: str,
 
     weights = load_weights(path)
     if layer not in weights:
-        raise KeyError(f"layer '{layer}' not found. Available: {list(weights.keys())}")
+        raise KeyError(
+            f"[WHAT] Layer '{layer}' not found\n"
+            f"[WHY] The model doesn't have a weight layer named '{layer}'\n"
+            f"[FIX] Use one of: {list(weights.keys())}"
+        )
 
     arr = weights[layer].copy()
     original_stats = {"mean": float(arr.mean()), "std": float(arr.std()),
@@ -379,39 +389,43 @@ def edit_weights(path: str, layer: str,
 
     if operation == "set":
         if value is None:
-            raise ValueError("operation 'set' requires `value`")
+            raise ValueError("[WHAT] operation 'set' requires `value`\n[WHY] The 'set' operation sets all weights to a constant value\n[FIX] Pass value=<number> to modify_weights()")
         arr[:] = value
     elif operation == "scale":
         if factor is None:
-            raise ValueError("operation 'scale' requires `factor`")
+            raise ValueError("[WHAT] operation 'scale' requires `factor`\n[WHY] The 'scale' operation multiplies all weights by a factor\n[FIX] Pass factor=<number> to modify_weights()")
         arr *= factor
     elif operation == "add":
         if value is None:
-            raise ValueError("operation 'add' requires `value`")
+            raise ValueError("[WHAT] operation 'add' requires `value`\n[WHY] The 'add' operation adds a constant to all weights\n[FIX] Pass value=<number> to modify_weights()")
         arr += value
     elif operation == "zero":
         if indices is None:
-            raise ValueError("operation 'zero' requires `indices`")
+            raise ValueError("[WHAT] operation 'zero' requires `indices`\n[WHY] The 'zero' operation zeros out specific weight indices\n[FIX] Pass indices=<list> to modify_weights()")
         arr[indices] = 0
     elif operation == "replace":
         if indices is None or new_values is None:
-            raise ValueError("operation 'replace' requires `indices` and `new_values`")
+            raise ValueError("[WHAT] operation 'replace' requires `indices` and `new_values`\n[WHY] The 'replace' operation sets specific indices to new values\n[FIX] Pass indices=<list> and new_values=<list> to modify_weights()")
         arr[indices] = new_values
     elif operation == "noise":
         if factor is None:
-            raise ValueError("operation 'noise' requires `factor` (std)")
+            raise ValueError("[WHAT] operation 'noise' requires `factor` (std)\n[WHY] The 'noise' operation adds Gaussian noise with std=factor\n[FIX] Pass factor=<std> to modify_weights()")
         arr += np.random.normal(0, factor, arr.shape).astype(arr.dtype)
     elif operation == "prune":
         if factor is None:
-            raise ValueError("operation 'prune' requires `factor` (fraction to prune)")
+            raise ValueError("[WHAT] operation 'prune' requires `factor` (fraction to prune)\n[WHY] The 'prune' operation zeros the smallest `factor` fraction of weights\n[FIX] Pass factor=<0.0-1.0> to modify_weights()")
         threshold = np.percentile(np.abs(arr), factor * 100)
         arr[np.abs(arr) < threshold] = 0
     elif operation == "quantize":
         if factor is None:
-            raise ValueError("operation 'quantize' requires `factor` (decimal places)")
+            raise ValueError("[WHAT] operation 'quantize' requires `factor` (decimal places)\n[WHY] The 'quantize' operation rounds weights to `factor` decimal places\n[FIX] Pass factor=<int> to modify_weights()")
         arr = np.round(arr, decimals=int(factor))
     else:
-        raise ValueError(f"unknown operation '{operation}'")
+        raise ValueError(
+            f"[WHAT] Unknown operation '{operation}'\n"
+            f"[WHY] '{operation}' is not a recognized weight modification operation\n"
+            f"[FIX] Use one of: set, scale, add, zero, replace, noise, prune, quantize"
+        )
 
     # validate: check for NaN/Inf
     if np.isnan(arr).any():
