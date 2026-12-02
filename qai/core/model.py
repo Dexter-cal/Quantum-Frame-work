@@ -278,9 +278,40 @@ class Model:
             f"qai/techniques/{self.technique_name}.py for what's actually possible"
         )
 
-    def predict(self, x, **kwargs):
+    def predict(self, x=None, **kwargs):
+        """Predict using the trained model.
+
+        Args:
+            x: Input data. For most techniques, this is an array of features.
+               For generative techniques (GAN, VAE, Diffusion), x can be None
+               to generate from random noise.
+            **kwargs: Passed through to the technique's forward() method.
+
+        Returns:
+            The model's prediction(s).
+        """
         if not self.technique.is_trained():
             raise RuntimeError("predict() called before train() -- model has no learned weights yet")
+
+        # Generative models (GAN, VAE, Diffusion) accept x=None to generate
+        # from random noise. Skip all input conversion/validation in that case.
+        if x is None:
+            # Auto-switch torch sub-components to eval mode for inference
+            if hasattr(self.technique, "eval"):
+                try:
+                    self.technique.eval()
+                except Exception as e:
+                    import warnings as _warnings
+                    _warnings.warn(
+                        f"[qai] predict(): failed to switch technique to eval mode: "
+                        f"{type(e).__name__}: {e}.",
+                        stacklevel=2,
+                    )
+            result = self.technique.forward(None, **kwargs)
+            if self.output_schema is not None:
+                self.output_schema.validate(result, context="prediction output")
+            self._last_output = self._snapshot(result)
+            return result
 
         # Convert dict → array using schema BEFORE validation, otherwise
         # validate_input sees a 0-d object array and mis-classifies it as

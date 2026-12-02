@@ -459,16 +459,29 @@ class Mamba(Technique):
     def forward(self, x, **kw):
         if not self._trained: raise RuntimeError("Mamba.predict() before train()")
         ids = self._coerce(x)
-        if len(ids) == 0: ids = np.array([0], dtype=np.int64)
+        # Handle both single-sample (1-D) and batched (2-D) inputs.
+        if ids.ndim == 1:
+            if len(ids) == 0: ids = np.array([0], dtype=np.int64)
+            t = torch.tensor(ids, device=self.device, dtype=torch.long).unsqueeze(0)  # (1, T)
+        elif ids.ndim == 2:
+            t = torch.tensor(ids, device=self.device, dtype=torch.long)  # (B, T)
+        else:
+            raise ValueError(
+                f"[WHAT] Mamba.predict() got input with {ids.ndim} dimensions\n"
+                f"[WHY] Expected 1-D (single sequence) or 2-D (batch)\n"
+                f"[FIX] Reshape to (seq_len,) or (batch, seq_len)"
+            )
         self.net.eval()
         with torch.no_grad():
-            t = torch.tensor([ids], device=self.device, dtype=torch.long)
             logits = self.net(t)
             if self.task_type == "classification":
-                pred = int(torch.argmax(logits, dim=-1).item())
+                preds = torch.argmax(logits, dim=-1)  # (B,) or (1,)
+                preds_np = preds.cpu().numpy()
                 if self.classes_ is not None and self.classes_.dtype.kind in ("U", "S", "O"):
-                    return self.classes_[pred]
-                return pred
+                    preds_np = np.array([self.classes_[p] for p in preds_np])
+                if len(preds_np) == 1:
+                    return preds_np[0] if hasattr(preds_np, '__getitem__') else preds_np
+                return preds_np.tolist() if hasattr(preds_np, 'tolist') else list(preds_np)
             return logits.cpu().numpy()
 
     def _coerce(self, x):

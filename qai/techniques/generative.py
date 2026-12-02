@@ -154,8 +154,15 @@ class GAN(Technique):
         self._trained = True
         return self
 
-    def forward(self, x, **kw):
-        """Generate from latent vector. x is either latent vector or None (random)."""
+    def forward(self, x=None, **kw):
+        """Generate from latent vector. x is either latent vector or None (random).
+
+        For generative models (GAN, VAE, Diffusion), predict() is typically
+        called with no arguments to generate from random noise. The previous
+        signature `forward(self, x)` made Model.predict() crash with
+        "missing 1 required positional argument: 'x'" when called as
+        model.predict(). Now x defaults to None (generate from random noise).
+        """
         if not self._trained: raise RuntimeError("GAN.predict() before train()")
         if x is None:
             z = torch.randn(1, self.latent_dim, device=self.device)
@@ -323,9 +330,20 @@ class VAE(Technique):
         self._trained = True
         return self
 
-    def forward(self, x, **kw):
-        """Reconstruct input through encode→decode. Returns reconstruction."""
+    def forward(self, x=None, **kw):
+        """Reconstruct input through encode→decode. Returns reconstruction.
+
+        If x is None, generates a sample from random latent noise (useful
+        for generative use after training).
+        """
         if not self._trained: raise RuntimeError("VAE.predict() before train()")
+        if x is None:
+            # Generate from random latent
+            self.decoder.eval()
+            with torch.no_grad():
+                z = torch.randn(1, self.latent_dim, device=self.device)
+                recon = self.decoder(z).cpu().numpy()
+            return recon[0] if recon.shape[0] == 1 else recon
         x_arr = np.asarray(x, dtype=np.float32)
         if x_arr.max() > 1.5: x_arr = x_arr / 255.0
         self.encoder.eval(); self.decoder.eval()

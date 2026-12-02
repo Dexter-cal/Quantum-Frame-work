@@ -631,17 +631,41 @@ class _RNNTechniqueBase(Technique):
         if not self._trained or self.net is None:
             raise RuntimeError(f"{self.name}.predict() called before train()")
         ids = self._coerce_input(x)
-        if len(ids) == 0:
-            ids = np.array([0], dtype=np.int64)
+        # Handle both single-sample (1-D) and batched (2-D) inputs.
+        # The previous implementation assumed single-sample and did
+        # `torch.tensor([ids])` which wraps a 1-D array into (1, T).
+        # For batched input (2-D), this crashed with "too many values
+        # to unpack" inside the net's forward.
+        if ids.ndim == 1:
+            if len(ids) == 0:
+                ids = np.array([0], dtype=np.int64)
+            ids_t = torch.tensor(ids, device=self.device, dtype=torch.long).unsqueeze(0)  # (1, T)
+        elif ids.ndim == 2:
+            # Batched: (B, T) — pad/truncate each sequence to max_seq_len
+            ids = ids[:, :self.max_seq_len]
+            # Replace empty sequences with a single pad token
+            for i in range(ids.shape[0]):
+                if len(ids[i]) == 0:
+                    ids[i] = np.array([0], dtype=np.int64)
+            ids_t = torch.tensor(ids, device=self.device, dtype=torch.long)  # (B, T)
+        else:
+            raise ValueError(
+                f"[WHAT] {self.name}.predict() got input with {ids.ndim} dimensions\n"
+                f"[WHY] Expected 1-D (single sequence) or 2-D (batch)\n"
+                f"[FIX] Reshape to (seq_len,) or (batch, seq_len)"
+            )
         self.net.eval()
         with torch.no_grad():
-            ids_t = torch.tensor([ids], device=self.device, dtype=torch.long)
             logits = self.net(ids_t)
             if self.task_type == "classification":
-                pred = int(torch.argmax(logits, dim=-1).item())
+                preds = torch.argmax(logits, dim=-1)  # (B,) or (1,)
+                preds_np = preds.cpu().numpy()
                 if self.classes_ is not None and self.classes_.dtype.kind in ("U", "S", "O"):
-                    return self.classes_[pred]
-                return pred
+                    preds_np = np.array([self.classes_[p] for p in preds_np])
+                # Return single int for single-sample, list for batch
+                if len(preds_np) == 1:
+                    return preds_np[0] if hasattr(preds_np, '__getitem__') else preds_np
+                return preds_np.tolist() if hasattr(preds_np, 'tolist') else list(preds_np)
             else:
                 return logits.cpu().numpy()
 
