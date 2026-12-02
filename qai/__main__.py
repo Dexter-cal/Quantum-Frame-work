@@ -3,4 +3,5 @@ from __future__ import annotations
 from .cli import main
 import sys
 
-sys.exit(main())
+if __name__ == "__main__":
+    sys.exit(main())
