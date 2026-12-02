@@ -114,15 +114,28 @@ def equalized_odds_difference(y_true: Any, y_pred: Any, sensitive_features: Any)
 
 
 def disparate_impact_ratio(y_pred: Any, sensitive_features: Any) -> float:
-    """Computes ratio of minimum to maximum positive selection rate."""
+    """Computes ratio of minimum to maximum positive selection rate.
+
+    Edge cases:
+      - If both groups have a 0.0 selection rate, the ratio is defined
+        as 1.0 (no disparity — neither group is selected). The previous
+        implementation returned 0.0 (because ``0 / (0 + 1e-12) = 0``),
+        which falsely flagged a perfectly fair (zero-selection) system
+        as maximally unfair.
+      - If only one group has a 0.0 rate, the ratio is correctly 0.0
+        (the disabled group has zero representation).
+    """
     pred = np.array(y_pred)
     sf = np.array(sensitive_features)
     uniques = np.unique(sf)
     if len(uniques) < 2:
         return 1.0
-    rates = [np.mean(pred[sf == group]) for group in uniques]
-    min_rate = np.min(rates)
-    max_rate = np.max(rates) + 1e-12
+    rates = [float(np.mean(pred[sf == group])) for group in uniques]
+    min_rate = float(np.min(rates))
+    max_rate = float(np.max(rates))
+    # Both zero → no disparity. Don't divide 0 by 0.
+    if max_rate == 0.0:
+        return 1.0
     return float(min_rate / max_rate)
 
 
@@ -170,4 +183,3 @@ __all__ = [
     'AIRiskAssessment', 'AuditLogger', 'ModelCard', 'ComplianceChecker',
     'QuantizationPipeline', 'PruningPipeline', 'DistillationPipeline', 'VibeCoder',
 ]
-
