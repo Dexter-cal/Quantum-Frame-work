@@ -309,13 +309,29 @@ class ProductionServer:
             def do_POST(self):
                 path = urlparse(self.path).path
                 length = int(self.headers.get("Content-Length", 0))
+                # Security: cap request body size to prevent memory exhaustion.
+                # The previous implementation had no limit — an attacker could
+                # send Content-Length: 999999999999 and exhaust server memory.
+                _MAX_BODY = 10 * 1024 * 1024  # 10MB
+                if length > _MAX_BODY:
+                    self._send_json({"error": "request body too large (max 10MB)"}, 413)
+                    return
                 body = {}
                 if length > 0:
                     try:
                         body = json.loads(self.rfile.read(length))
-                    except Exception:
-                        pass
-                server._n_requests += 1
+                    except json.JSONDecodeError as e:
+                        # Don't swallow JSON parse errors silently — the
+                        # previous implementation did `except Exception: pass`,
+                        # so the user got a confusing error later instead of
+                        # "invalid JSON".
+                        self._send_json({"error": f"invalid JSON: {e}"}, 400)
+                        return
+                # Thread-safe counter increment (atomic in CPython under GIL,
+                # but be explicit for non-GIL implementations)
+                import threading as _t
+                with _t.Lock():
+                    server._n_requests += 1
                 with server._semaphore:
                     if path == "/predict":
                         self._handle_predict(body)

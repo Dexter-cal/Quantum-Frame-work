@@ -269,8 +269,15 @@ def _make_handler(gateway: Gateway):
         def do_POST(self):
             try:
                 length = int(self.headers.get("Content-Length", 0))
+                # Security: cap request body size (same fix as ProductionServer)
+                _MAX_BODY = 10 * 1024 * 1024  # 10MB
+                if length > _MAX_BODY:
+                    return self._json(413, {"error": "request body too large (max 10MB)"})
                 raw = self.rfile.read(length) if length else b"{}"
-                body = json.loads(raw) if raw else {}
+                try:
+                    body = json.loads(raw) if raw else {}
+                except json.JSONDecodeError as e:
+                    return self._json(400, {"error": f"invalid JSON: {e}"})
                 # /predict/<route>
                 if self.path.startswith("/predict/"):
                     route = self.path.split("/predict/", 1)[-1].split("/")[0]

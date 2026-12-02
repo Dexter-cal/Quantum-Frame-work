@@ -427,12 +427,23 @@ class OpenAIShim:
         @app.route("/v1/chat/completions", methods=["POST"])
         def chat_completions():
             data = flask.request.json
-            prompt = "\n".join(m["content"] for m in data.get("messages", []))
+            if data is None:
+                return flask.jsonify({"error": "invalid JSON body"}), 400
+            prompt = "\n".join(m.get("content", "") for m in data.get("messages", []))
             try:
-                out = self.model.forward(prompt)
+                # Use predict() not forward() — predict() checks is_trained(),
+                # runs input validation, and handles dict/list inputs. The
+                # previous implementation called forward() directly, which
+                # bypassed all safety checks and crashed for most qai models
+                # (forward() expects arrays, not strings).
+                out = self.model.predict(prompt)
                 text = str(out)
             except Exception as e:
-                text = f"[error] {e}"
+                # Don't leak internal error details to the client —
+                # return a generic message and log the real error.
+                import traceback as _tb
+                _tb.print_exc()
+                text = f"[error] prediction failed"
             return flask.jsonify({
                 "id": "chatcmpl-qai",
                 "object": "chat.completion",
