@@ -260,7 +260,14 @@ class ModelOutput:
         fmt = self._format or "json"
 
         if fmt == "json":
-            return json.dumps(data, indent=2, default=str)
+            try:
+                return json.dumps(data, indent=2, default=str)
+            except (TypeError, ValueError) as e:
+                # If json.dumps fails (e.g. circular reference, non-serializable
+                # object that default=str can't handle), fall back to repr
+                # instead of crashing. The previous implementation would raise
+                # an unhandled TypeError deep inside json.dumps.
+                return repr(data)
         elif fmt == "yaml":
             return self._to_yaml(data)
         elif fmt == "csv":

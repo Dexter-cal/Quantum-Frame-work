@@ -22,7 +22,7 @@ class BernoulliNaiveBayes(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -49,7 +49,7 @@ class ComplementNaiveBayes(Technique):
     def fit(self, X, y):
         X, y = np.asarray(X, dtype=float), np.asarray(y)
         if (X < 0).any():
-            raise ValueError("ComplementNaiveBayes requires non-negative features (X >= 0)")
+            raise ValueError("[WHAT] ComplementNaiveBayes requires non-negative features\n[WHY] Complement NB only works with X >= 0 (e.g. count data)\n[FIX] Preprocess your data with MinMaxScaler or use a different classifier")
         self.model.fit(X, y)
         self._trained = True
         self._last_X, self._last_y = X, y
@@ -57,7 +57,7 @@ class ComplementNaiveBayes(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -92,7 +92,7 @@ class SGDClassifier(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -125,7 +125,7 @@ class PassiveAggressiveClassifier(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -160,7 +160,7 @@ class LinearSVC(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -193,7 +193,7 @@ class NuSVC(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -226,7 +226,7 @@ class RadiusNeighborsClassifier(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -259,7 +259,7 @@ class NearestCentroid(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -292,7 +292,7 @@ class BaggingClassifier(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -325,7 +325,7 @@ class HistGradientBoostingClassifier(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:

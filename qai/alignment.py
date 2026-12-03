@@ -92,8 +92,14 @@ class DPOTrainer:
             if hasattr(tech_dst, "net") and tech_dst.net is not None:
                 try:
                     tech_dst.net.load_state_dict(tech_src.net.state_dict())
-                except Exception:
-                    pass
+                except Exception as e:
+                    import warnings as _w
+                    _w.warn(
+                        f"[qai.DPO] failed to copy state_dict to reference model: "
+                        f"{type(e).__name__}: {e}. The reference model will have "
+                        f"random weights — DPO/GRPO/RLHF training will be ineffective.",
+                        stacklevel=2,
+                    )
             tech_dst._trained = True
         return new
 
@@ -287,9 +293,15 @@ class GRPOTrainer:
         return self.model
 
     def _sample_response(self, prompt_tokens, max_len: int = 32):
-        """Sample a response from the policy (greedy for simplicity)."""
+        """Sample a response from the policy (greedy for simplicity).
+
+        Bug fix: the previous implementation caught ALL exceptions with
+        `except Exception: pass` and fell through to random tokens —
+        meaning if greedy decoding had ANY issue (wrong shape, OOM,
+        NaN in logits), the trainer would silently train on random
+        noise instead of actual model outputs. Now warns.
+        """
         tech = self.model.technique
-        # Try _forward_logits-based greedy decoding (works for transformer, retnet)
         if hasattr(tech, "_forward_logits"):
             try:
                 import torch
@@ -303,9 +315,13 @@ class GRPOTrainer:
                     if next_tok in (0, 2):
                         break
                 return tokens[len(prompt_tokens):]
-            except Exception:
-                pass
-        # Fallback: random tokens
+            except Exception as e:
+                import warnings as _w
+                _w.warn(
+                    f"[qai.GRPO] greedy decoding failed ({type(e).__name__}: {e}), "
+                    f"falling back to random tokens — training will be ineffective",
+                    stacklevel=2,
+                )
         rng = np.random.default_rng()
         return list(rng.integers(0, 32, size=max_len))
 
@@ -456,9 +472,12 @@ class RLHFTrainer:
         return self.model
 
     def _sample_response(self, prompt_tokens, max_len):
-        """Sample a response from the policy (greedy for simplicity)."""
+        """Sample a response from the policy (greedy for simplicity).
+
+        Bug fix: same as GRPOTrainer — silent fallback to random tokens.
+        Now warns.
+        """
         tech = self.model.technique
-        # Try _forward_logits-based greedy decoding (works for transformer, retnet)
         if hasattr(tech, "_forward_logits"):
             try:
                 import torch
@@ -472,9 +491,13 @@ class RLHFTrainer:
                     if next_tok in (0, 2):
                         break
                 return tokens[len(prompt_tokens):]
-            except Exception:
-                pass
-        # Fallback: random tokens
+            except Exception as e:
+                import warnings as _w
+                _w.warn(
+                    f"[qai.RLHF] greedy decoding failed ({type(e).__name__}: {e}), "
+                    f"falling back to random tokens — training will be ineffective",
+                    stacklevel=2,
+                )
         rng = np.random.default_rng()
         return list(rng.integers(0, 32, size=max_len))
 
