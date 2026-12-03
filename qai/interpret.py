@@ -18,6 +18,7 @@ import numpy as np
 try:
     import torch
     import torch.nn as nn
+    import torch.nn.functional as F
     _TORCH = True
 except ImportError:
     _TORCH = False
@@ -229,7 +230,15 @@ class SparseAutoencoder(nn.Module if _TORCH else object):
         return int((self.feature_freq < threshold).sum())
 
     def top_features(self, x, k: int = 10) -> List[Tuple[int, float]]:
+        """Return the k highest-activating features.
+
+        Handles both single-sample (1-D) and batched (2-D) inputs.
+        For batched input, averages across the batch dimension first.
+        """
         z = self.encode(x)
+        # Average across batch dimension if 2-D
+        if z.ndim > 1:
+            z = z.mean(axis=0)
         idx = np.argsort(z)[-k:][::-1]
         return [(int(i), float(z[i])) for i in idx if z[i] > 0]
 
@@ -312,13 +321,6 @@ class AttributionPatcher:
                 "target_logit": target_logit,
                 "grad_norm": float(grad.norm().item()),
                 "diff_norm": float(diff.norm().item())}
-
-
-# Need F for SAE
-try:
-    import torch.nn.functional as F
-except ImportError:
-    pass
 
 
 __all__ = [

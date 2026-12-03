@@ -158,7 +158,7 @@ class Autoencoder(Technique):
 
     def forward(self, x, **kw):
         """Reconstruct input."""
-        if not self._trained: raise RuntimeError("Autoencoder.predict() before train()")
+        if not self._trained: raise RuntimeError("[WHAT] Autoencoder.predict() called before train()\n[WHY] The model has no learned weights yet\n[FIX] Call model.train(X) first")
         x_arr = np.asarray(x, dtype=np.float32)
         if x_arr.max() > 1.5: x_arr = x_arr / 255.0
         self.net.eval()
@@ -172,7 +172,7 @@ class Autoencoder(Technique):
 
     def encode(self, x) -> np.ndarray:
         """Encode input to latent space."""
-        if not self._trained: raise RuntimeError("encode() before train()")
+        if not self._trained: raise RuntimeError("[WHAT] encode() called before train()\n[WHY] The autoencoder has no learned weights yet\n[FIX] Call model.train(X) first")
         x_arr = np.asarray(x, dtype=np.float32)
         if x_arr.max() > 1.5: x_arr = x_arr / 255.0
         self.net.eval()
@@ -184,7 +184,7 @@ class Autoencoder(Technique):
 
     def decode(self, z) -> np.ndarray:
         """Decode latent to data space."""
-        if not self._trained: raise RuntimeError("decode() before train()")
+        if not self._trained: raise RuntimeError("[WHAT] decode() called before train()\n[WHY] The autoencoder has no learned weights yet\n[FIX] Call model.train(X) first")
         self.net.eval()
         with torch.no_grad():
             zt = torch.tensor(z, dtype=torch.float32, device=self.device)
@@ -193,7 +193,7 @@ class Autoencoder(Technique):
 
     def sample(self, n=1) -> np.ndarray:
         """Generate from random latent."""
-        if not self._trained: raise RuntimeError("sample() before train()")
+        if not self._trained: raise RuntimeError("[WHAT] sample() called before train()\n[WHY] The model has no learned weights yet\n[FIX] Call model.train(X) first")
         self.net.eval()
         with torch.no_grad():
             z = torch.randn(n, self.latent_dim, device=self.device)
@@ -299,7 +299,7 @@ class DQN(Technique):
         if environment is None and X is not None:
             environment = X
         if environment is None:
-            raise ValueError("DQN.fit() requires environment=")
+            raise ValueError("[WHAT] DQN.fit() requires an environment\n[WHY] DQN is a reinforcement learning technique that needs an environment to interact with\n[FIX] Pass environment=your_env to model.train()")
         if self.q_net is None: self._build()
         opt = torch.optim.AdamW(self.q_net.parameters(), lr=self.lr)
         self._losses = []; self._episode_rewards = []
@@ -417,7 +417,7 @@ class DQN(Technique):
 
     def forward(self, x, **kw):
         """Select best action for state x."""
-        if not self._trained: raise RuntimeError("DQN.predict() before train()")
+        if not self._trained: raise RuntimeError("[WHAT] DQN.predict() called before train()\n[WHY] The model has no learned weights yet\n[FIX] Call model.train(env=environment) first")
         with torch.no_grad():
             s = torch.tensor(x, dtype=torch.float32, device=self.device)
             if s.ndim == 1: s = s.unsqueeze(0)
@@ -426,7 +426,7 @@ class DQN(Technique):
 
     def get_q_values(self, state) -> np.ndarray:
         """Get Q-values for all actions."""
-        if not self._trained: raise RuntimeError("get_q_values() before train()")
+        if not self._trained: raise RuntimeError("[WHAT] get_q_values() called before train()\n[WHY] The model has no learned weights yet\n[FIX] Call model.train(env=environment) first")
         with torch.no_grad():
             s = torch.tensor(state, dtype=torch.float32, device=self.device).unsqueeze(0)
             return self.q_net(s).cpu().numpy()[0]
@@ -511,7 +511,7 @@ class PPO(Technique):
         if environment is None and X is not None:
             environment = X
         if environment is None:
-            raise ValueError("PPO.fit() requires environment=")
+            raise ValueError("[WHAT] PPO.fit() requires an environment\n[WHY] PPO is a reinforcement learning technique that needs an environment to interact with\n[FIX] Pass environment=your_env to model.train()")
         if self.policy is None: self._build()
         opt = torch.optim.AdamW(list(self.policy.parameters()) + list(self.value.parameters()), lr=self.lr)
         self._losses = []; self._episode_rewards = []
@@ -570,7 +570,7 @@ class PPO(Technique):
         return self
 
     def forward(self, x, **kw):
-        if not self._trained: raise RuntimeError("PPO.predict() before train()")
+        if not self._trained: raise RuntimeError("[WHAT] PPO.predict() called before train()\n[WHY] The model has no learned weights yet\n[FIX] Call model.train(env=environment) first")
         with torch.no_grad():
             s = torch.tensor(x, dtype=torch.float32, device=self.device)
             if s.ndim == 1: s = s.unsqueeze(0)
@@ -578,7 +578,7 @@ class PPO(Technique):
             return int(probs.argmax(dim=1).item())
 
     def get_action_probs(self, state) -> np.ndarray:
-        if not self._trained: raise RuntimeError("get_action_probs() before train()")
+        if not self._trained: raise RuntimeError("[WHAT] get_action_probs() called before train()\n[WHY] The model has no learned weights yet\n[FIX] Call model.train(env=environment) first")
         with torch.no_grad():
             s = torch.tensor(state, dtype=torch.float32, device=self.device).unsqueeze(0)
             return self.policy(s).cpu().numpy()[0]
@@ -636,7 +636,7 @@ class SemiSupervised(Technique):
         """
         import qai
         if y is None:
-            raise ValueError("Semi-supervised requires y for labeled data")
+            raise ValueError("[WHAT] Semi-supervised learning requires labels for at least some data\n[WHY] The semi-supervised technique needs y (target labels) for the labeled portion of the dataset\n[FIX] Pass y=your_labels to model.train(X, y)")
         X_labeled = np.asarray(X, dtype=np.float32)
         y_labeled = np.asarray(y)
         if X_unlabeled is not None:
@@ -688,7 +688,7 @@ class SemiSupervised(Technique):
 
     def forward(self, x, **kw):
         if not self._trained or self._model is None:
-            raise RuntimeError("SemiSupervised.predict() before train()")
+            raise RuntimeError("[WHAT] SemiSupervised.predict() called before train()\n[WHY] The model has no learned weights yet\n[FIX] Call model.train(X, y) first")
         return self._model.predict(x)
 
     def training_summary(self) -> Dict[str, Any]:
@@ -796,7 +796,7 @@ class AssociationRules(Technique):
 
     def forward(self, x, **kw):
         """Given a set of items, return predicted consequents."""
-        if not self._trained: raise RuntimeError("predict before train")
+        if not self._trained: raise RuntimeError("[WHAT] predict() called before train()\n[WHY] The model has no learned weights yet\n[FIX] Call model.train(X) first")
         items = set(x)
         predictions = []
         for rule in self._rules:
@@ -898,7 +898,7 @@ class SelfSupervised(Technique):
 
     def forward(self, x, **kw):
         """Reconstruct input."""
-        if not self._trained: raise RuntimeError("SelfSupervised.predict() before train()")
+        if not self._trained: raise RuntimeError("[WHAT] SelfSupervised.predict() called before train()\n[WHY] The model has no learned weights yet\n[FIX] Call model.train(X) first")
         x_arr = np.asarray(x, dtype=np.float32)
         if x_arr.max() > 1.5: x_arr = x_arr / 255.0
         self.encoder.eval(); self.decoder.eval()
@@ -910,7 +910,7 @@ class SelfSupervised(Technique):
 
     def encode(self, x) -> np.ndarray:
         """Get latent representations."""
-        if not self._trained: raise RuntimeError("encode() before train()")
+        if not self._trained: raise RuntimeError("[WHAT] encode() called before train()\n[WHY] The autoencoder has no learned weights yet\n[FIX] Call model.train(X) first")
         x_arr = np.asarray(x, dtype=np.float32)
         if x_arr.max() > 1.5: x_arr = x_arr / 255.0
         self.encoder.eval()
