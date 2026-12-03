@@ -94,7 +94,13 @@ class JSONLogger:
         return run
 
     def _update_index(self, run: ExperimentRun):
-        """Update the index file."""
+        """Update the index file.
+
+        Bug fix: the previous implementation called max(run.metrics.values())
+        which crashes if metrics values are non-numeric (e.g. strings) or
+        if the dict is empty but not falsy. Now safely extracts numeric
+        values only.
+        """
         index = []
         if self._index_path.exists():
             try:
@@ -102,14 +108,23 @@ class JSONLogger:
                     index = json.load(f)
             except Exception:
                 index = []
+        # Safely find the best numeric metric
+        numeric_metrics = [v for v in run.metrics.values()
+                           if isinstance(v, (int, float)) and not isinstance(v, bool)]
+        best_metric = max(numeric_metrics) if numeric_metrics else 0
         index.append({"run_id": run.run_id, "name": run.name,
                         "timestamp": run.timestamp,
-                        "best_metric": max(run.metrics.values()) if run.metrics else 0})
+                        "best_metric": best_metric})
         with open(self._index_path, "w") as f:
             json.dump(index, f, indent=2, default=str)
 
     def get_all_runs(self) -> List[ExperimentRun]:
-        """Get all experiment runs."""
+        """Get all experiment runs.
+
+        Bug fix: the previous implementation silently swallowed corrupted
+        JSON files with `except Exception: pass`. Now warns so the user
+        knows which files are corrupted.
+        """
         runs = []
         for path in sorted(self.log_dir.glob("*.json")):
             if path.name == "index.json":
@@ -118,8 +133,13 @@ class JSONLogger:
                 with open(path) as f:
                     data = json.load(f)
                 runs.append(ExperimentRun(**data))
-            except Exception:
-                pass
+            except Exception as e:
+                import warnings as _w
+                _w.warn(
+                    f"[qai.experiment_tracking] skipping corrupted file "
+                    f"{path.name}: {type(e).__name__}: {e}",
+                    stacklevel=2,
+                )
         return runs
 
     def get_best_run(self, metric: str = "accuracy", mode: str = "max") -> Optional[ExperimentRun]:

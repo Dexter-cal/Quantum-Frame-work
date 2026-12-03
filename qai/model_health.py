@@ -83,7 +83,14 @@ def surprise_score(model, x) -> float:
         # Z-score distance
         z = np.abs((x_arr - mean) / std)
         return float(np.sqrt(np.sum(z ** 2)))
-    except Exception:
+    except Exception as e:
+        import warnings as _w
+        _w.warn(
+            f"[qai.model_health] surprise_score computation failed: "
+            f"{type(e).__name__}: {e}. Returning 0.0 (not surprising) — "
+            f"this does NOT mean the input is in-distribution.",
+            stacklevel=2,
+        )
         return 0.0
 
 

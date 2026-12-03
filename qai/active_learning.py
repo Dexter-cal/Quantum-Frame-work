@@ -138,7 +138,14 @@ class ActiveLearningLoop:
             preds = np.asarray(preds).flatten()
             y_test = np.asarray(y_test).flatten()
             return float(np.mean(preds == y_test))
-        except Exception:
+        except Exception as e:
+            import warnings as _w
+            _w.warn(
+                f"[qai.active_learning] evaluate() failed: "
+                f"{type(e).__name__}: {e}. Returning 0.0 — "
+                f"this does NOT mean the model has 0% accuracy.",
+                stacklevel=2,
+            )
             return 0.0
 
     def status(self) -> dict:
@@ -186,22 +193,35 @@ class ActiveLearningLoop:
 
         Tries predict_proba() first; falls back to predict() + one-hot
         if necessary (returns None if neither works).
+
+        Bug fix: the previous implementation silently swallowed
+        predict_proba failures with `except Exception: pass`, falling
+        back to random scores without warning. Now warns so the user
+        knows active learning is operating on random selection.
         """
         X = self.X_unlabeled[candidate_indices]
         tech = getattr(self.model, "technique", None)
-        # Try predict_proba via the underlying sklearn model
         if tech is not None and hasattr(tech, "model") and hasattr(tech.model, "predict_proba"):
             try:
                 return tech.model.predict_proba(X)
-            except Exception:
-                pass
-        # Try the model itself
+            except Exception as e:
+                import warnings as _w
+                _w.warn(
+                    f"[qai.active_learning] tech.model.predict_proba failed: "
+                    f"{type(e).__name__}: {e}. Trying model.predict_proba.",
+                    stacklevel=2,
+                )
         if hasattr(self.model, "predict_proba"):
             try:
                 return self.model.predict_proba(X)
-            except Exception:
-                pass
-        # Fallback: return None -- caller will use random scores
+            except Exception as e:
+                import warnings as _w
+                _w.warn(
+                    f"[qai.active_learning] model.predict_proba failed: "
+                    f"{type(e).__name__}: {e}. Falling back to random "
+                    f"selection — active learning will be ineffective.",
+                    stacklevel=2,
+                )
         return None
 
 
