@@ -23,7 +23,7 @@ class LDA(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -57,7 +57,7 @@ class QDA(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -91,7 +91,7 @@ class AdaBoost(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -187,7 +187,7 @@ class GradientBoosting(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -238,7 +238,7 @@ class ExtraTrees(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -284,7 +284,7 @@ class RidgeRegression(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -326,7 +326,7 @@ class LassoRegression(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -368,7 +368,7 @@ class ElasticNet(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -408,7 +408,7 @@ class KernelRidge(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model not fitted\n[WHY] fit() must be called before predict/forward\n[FIX] Call model.train(X, y) first")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:

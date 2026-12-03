@@ -3,7 +3,7 @@
 > A unified, single-import machine learning and artificial intelligence framework.
 > Build, train, predict, explain, serve, and deploy — all from `import qai`.
 
-**Version:** 1.8.18 — *"Honest Surfaces"*
+**Version:** 1.8.19 — *"Deep Audit"*
 **Status:** Stable (with known gaps) · 270 Python modules · ~143,000 LOC · 108 spec sections implemented · 11-item focus list (with known remaining work) tracked in [`docs/UNBUILT_FEATURES.md`](docs/UNBUILT_FEATURES.md)
 
 > **Honesty note:** Earlier versions of this README claimed "100%" completion.
@@ -12,6 +12,11 @@
 > "stable core, with a tracked list of known gaps." Treat the framework as
 > production-ready for the techniques you've actually tested, and read
 > `docs/FINDINGS.md` for the known issues before relying on anything else.
+>
+> **v1.8.19** adds a systematic audit of 16 previously-untested modules,
+> finding and fixing 43 real bugs. 542 fuzzer payloads blocked (0 bypasses).
+> See [`docs/RELEASE_NOTES_v1.8.19.md`](docs/RELEASE_NOTES_v1.8.19.md) for
+> the full changelog.
 
 ```python
 import qai
