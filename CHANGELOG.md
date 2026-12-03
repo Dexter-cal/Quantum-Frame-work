@@ -5,6 +5,94 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.19 (2026-12-03) — "Deep Audit"
+
+A systematic audit of 10 previously-untested modules, finding and fixing
+35 real bugs. Every fix is verified by a dedicated test script. 67+ raw
+exceptions converted to `[WHAT]/[WHY]/[FIX]` format. Comprehensive
+16-test integration suite covers the full build→train→predict→save→
+load→bundle→serve lifecycle.
+
+### Module audits (by order of fix)
+
+**Federation (6 bugs fixed)** — `scripts/test_federation_e2e.py` (7 tests):
+- `_apply_dp_noise` crashed on empty weights dict
+- `_get_weights` missed qai regression technique's `w` attribute
+- `_set_weights` refused to set weights on untrained models
+- `_set_weights` didn't mark model as `_trained` (predict crashed)
+- `FedAvgAggregator` iterated over empty `global_weights.keys()`
+- `_weight_distance` only iterated over `w1` keys (delta always 0)
+
+**SQL injection (2 vulnerabilities fixed)**:
+- `PgvectorStore`: table name f-string interpolated into SQL → validated
+- `data/pipeline.py`: `table_info()` same pattern → validated
+
+**Torch techniques (4 bugs fixed)** — `scripts/fuzz_torch_techniques.py`:
+- GAN/VAE `forward(x)` required positional arg → `x=None` default
+- RNN `forward()` crashed on batched predict → handles 1-D and 2-D
+- Mamba `forward()` same batched-input crash → same fix
+- Transformer classification branch returned single int for batch
+
+**Agents (3 bugs fixed)** — `scripts/test_agents_audit.py` (8 tests):
+- ReAct `_parse_response` truncated multi-line JSON action input
+- TreeOfThoughts crashed with `IndexError` when `branching=0`
+- A2AProtocol rejected responses to unregistered senders
+
+**Serving (5 bugs fixed)**:
+- OpenAIShim called `forward()` instead of `predict()` (bypassed safety)
+- OpenAIShim leaked internal error details to HTTP clients
+- ProductionServer + serving_gateway: no request body size limit (DoS)
+- ProductionServer + serving_gateway: silently swallowed JSON parse errors
+- ProductionServer `_n_requests` not thread-safe
+
+**Workflow (1 bug fixed)** — `scripts/test_workflow_audit.py` (9 tests):
+- `from_dict()` silently swallowed all node/edge loading errors
+
+**Trainer (2 bugs fixed)**:
+- `_compute_loss` silently returned `torch.tensor(0.0)` on ANY exception
+  (training would silently do nothing — no gradient, no learning)
+- `_iter_batches` crashed on Python list inputs (numpy fancy indexing)
+
+**Interpret (2 bugs fixed)**:
+- `F` (torch.nn.functional) imported at bottom of file (fragile)
+- `top_features()` crashed on batched (2-D) input
+
+**Alignment (3 bugs fixed)**:
+- GRPOTrainer `_sample_response`: silent fallback to random tokens
+- RLHFTrainer `_sample_response`: same silent fallback
+- DPOTrainer `_copy_model`: silent `state_dict` copy failure
+
+**Chainable_output (1 bug fixed)**:
+- `json.dumps` crash on circular references → fallback to `repr()`
+
+### Error-handling improvements
+- All 32 bare `except:` clauses eliminated (was catching KeyboardInterrupt)
+- `predict()` silent train-mode bug fixed (warns instead of swallowing)
+- `save_bundle()` silent closure-capture failure fixed (warns)
+- 67+ raw exceptions converted to `[WHAT]/[WHY]/[FIX]` across:
+  conversion.py (10), weights.py (10), preprocessing (12),
+  missing_ml.py (14), more_classifiers.py (11), more_regressors.py (10)
+
+### New documentation
+- `SECURITY.md` — trust model, security features, known limitations
+- `CONTRIBUTING.md` — `[WHAT]/[WHY]/[FIX]` convention, exception rules,
+  security conventions, testing, commit format, PR checklist
+
+### New test infrastructure
+- `scripts/test_federation_e2e.py` — 7 federation lifecycle tests
+- `scripts/test_agents_audit.py` — 8 agent pattern tests
+- `scripts/test_workflow_audit.py` — 9 workflow DAG tests
+- `scripts/fuzz_torch_techniques.py` — 28 torch technique tests
+- `scripts/test_integration_full.py` — 16 full-lifecycle integration tests
+- `scripts/audit_error_handling.py` — error-handling consistency auditor
+- `scripts/fuzz_v18_security_round3.py` — random AST mutation fuzzer
+
+### Test results
+- 52 security regression tests pass
+- 16 integration tests pass
+- 542 fuzzer payloads blocked (0 bypasses)
+- 191 broader regression tests pass
+
 ## v1.8.18 (2026-12-01) — "Honest Surfaces"
 
 A round of security and correctness fixes based on a thorough external

@@ -248,7 +248,12 @@ def _ensure_student_built(student_model: Any, X: np.ndarray, y: np.ndarray):
         try:
             tech._build_model(n_classes=n_classes)
             built = getattr(tech, "net", None) is not None
-        except Exception:
+        except Exception as e:
+            import warnings as _w
+            _w.warn(
+                f"[qai.distillation] _build_model failed: {type(e).__name__}: {e}",
+                stacklevel=2,
+            )
             built = False
     if not built and hasattr(tech, "task_type") and hasattr(tech, "hidden_dim"):
         try:
@@ -261,7 +266,12 @@ def _ensure_student_built(student_model: Any, X: np.ndarray, y: np.ndarray):
                 X_arr.shape[1], tech.hidden_dim, out_dim, tech.task_type
             ).to(device)
             built = True
-        except Exception:
+        except Exception as e:
+            import warnings as _w
+            _w.warn(
+                f"[qai.distillation] student net build failed: {type(e).__name__}: {e}",
+                stacklevel=2,
+            )
             built = False
     return getattr(tech, "net", None)
 

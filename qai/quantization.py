@@ -88,17 +88,28 @@ def quantize_dynamic(model, config: Optional[QuantizationConfig] = None):
 
 
 def _quantize_module_dynamic(module, config: QuantizationConfig):
-    """Recursively quantize all Linear layers in a module."""
+    """Recursively quantize all Linear layers in a module.
+
+    Bug fix: the previous implementation silently swallowed all
+    quantization failures with `except Exception: pass`, so if
+    quantization failed (e.g. unsupported layer type, torch version
+    incompatibility), the user would think their model was quantized
+    when it wasn't. Now warns.
+    """
     for attr_name in list(vars(module).keys()):
         attr = getattr(module, attr_name)
         if isinstance(attr, nn.Linear):
-            # Replace with quantized version
             try:
                 quantized = torch.ao.quantization.quantize_dynamic(
                     attr, {nn.Linear}, dtype=torch.qint8)
                 setattr(module, attr_name, quantized)
-            except Exception:
-                pass
+            except Exception as e:
+                import warnings as _w
+                _w.warn(
+                    f"[qai.quantization] failed to quantize layer {attr_name}: "
+                    f"{type(e).__name__}: {e}. The layer will remain unquantized.",
+                    stacklevel=2,
+                )
         elif isinstance(attr, nn.Module):
             _quantize_module_dynamic(attr, config)
         elif isinstance(attr, (list, tuple)):
@@ -293,13 +304,19 @@ def benchmark_quantized(model, X, n_samples: int = 100) -> Dict[str, Any]:
             pass
     # Benchmark
     latencies = []
+    n_errors = 0
     for i in range(n):
         t0 = time.perf_counter()
         try:
             model.predict(X[i])
+            latencies.append((time.perf_counter() - t0) * 1000)
         except Exception:
-            pass
-        latencies.append((time.perf_counter() - t0) * 1000)
+            n_errors += 1
+            # Don't record latency for failed predictions — the previous
+            # implementation recorded the time including the exception
+            # overhead, which inflated the latency stats.
+    if not latencies:
+        return {"n_samples": n, "n_errors": n_errors, "error": "all predictions failed"}
     latencies = np.array(latencies)
     # Memory
     mem_mb = 0
