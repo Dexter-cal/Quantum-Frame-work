@@ -322,12 +322,12 @@ should land with Phase 4.3 work.
 | # | Idea | What it is | Why it matters |
 |---|---|---|---|
 | 11 | **Model Playground Notebooks** | `qai.notebook(model)` — one-command notebook with data + model + eval cells prefilled | lowest-friction onboarding for new users |
-| 12 | **A/B Test Statistical Significance** | `qai.ab_significance(a_preds, b_preds, y_true)` — Bayesian + frequentist significance test for A/B model comparison | most A/B tests in prod use wrong sample size |
-| 13 | **Model Card Auto-Generator** | `qai.generate_model_card(model, X, y)` — auto-fill a model card from training data + metrics + fairness audit | compliance requirement in EU AI Act |
+| 12 | **A/B Test Statistical Significance** ✅ BUILT | `qai.ab_significance(a_preds, b_preds, y_true)` — McNemar's test + Bayesian BF | most A/B tests in prod use wrong sample size |
+| 13 | **Model Card Auto-Generator** ✅ BUILT | `qai.generate_model_card(model, X, y)` — auto-fill from training data + metrics + fairness audit | compliance requirement in EU AI Act |
 | 14 | **Streaming Inference Metrics** | real-time latency/throughput/error dashboard for ProductionServer (SSE feed to browser) | production observability without Prometheus |
 | 15 | **Federated Attack Detection** | detect malicious client updates (Byzantine-robust aggregation: Krum, trimmed mean, median) | federated learning is vulnerable to poisoning |
-| 16 | **ONNX Runtime Inference** | `qai.load_onnx(path)` — load an ONNX model and run inference via onnxruntime | deploy qai-trained models without Python |
-| 17 | **Dataset Drift Alerting** | `DriftDetector` + webhook/callback when drift exceeds threshold | production ML needs alerting, not just detection |
+| 16 | **ONNX Runtime Inference** ✅ BUILT | `qai.load_onnx(path)` — load an ONNX model and run inference via onnxruntime | deploy qai-trained models without Python |
+| 17 | **Dataset Drift Alerting** ✅ BUILT | `DriftAlertDetector` + webhook/callback when drift exceeds threshold | production ML needs alerting, not just detection |
 | 18 | **Model Versioning CLI** | `qai model push/pull/list` — CLI for the model registry (like docker push/pull) | multi-machine model sharing without git LFS |
 | 19 | **Privacy-Preserving Eval** | `qai.differentially_private_eval(model, X, y, epsilon=1.0)` — evaluate model accuracy under DP guarantees | healthcare/finance compliance |
 | 20 | **Edge Deployment Packager** | `qai.package_for_edge(model, target="raspberry-pi")` — create a self-contained deployment package | IoT/edge ML without manual dependency wrangling |
