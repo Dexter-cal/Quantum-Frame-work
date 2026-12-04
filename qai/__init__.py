@@ -708,6 +708,24 @@ from .data_profiler import DataProfiler, DataProfile
 # A/B testing router (statistical significance)
 from .ab_testing import ABTest, ABTestResult
 
+# v1.8.19: Enhanced A/B testing with Bayesian + frequentist
+from .ab_testing_v2 import ab_significance as _ab_significance, ABTestResult as _ABTestResultV2
+ab_significance = _ab_significance  # override with the enhanced version
+
+# v1.8.19: Model card auto-generator
+from .model_card_generator_v2 import generate_model_card as _generate_model_card, ModelCard as _ModelCardV2
+generate_model_card = _generate_model_card
+
+# v1.8.19: ONNX runtime inference
+from .onnx_inference import load_onnx as _load_onnx, ONNXSession as _ONNXSession
+load_onnx = _load_onnx
+
+# v1.8.19: Drift alerting with callbacks
+from .drift_alerting import DriftAlertDetector as _DriftAlertDetector, DriftAlert as _DriftAlert, webhook_callback as _webhook_callback
+DriftAlertDetector = _DriftAlertDetector
+DriftAlert = _DriftAlert
+webhook_callback = _webhook_callback
+
 # Model card generator (responsible AI)
 from .model_card import ModelCardGenerator, ModelCardContent
 
@@ -1212,4 +1230,9 @@ __all__ = [
     "GLUEBenchmark", "CommonsenseQABenchmark", "ARCBenchmark",
     "BenchmarkSuite", "SuiteReport", "Leaderboard", "list_benchmarks",
     "benchmark_info",
+    # v1.8.19 new features
+    "ab_testing_v2", "ab_significance", "ABTestResult",
+    "model_card_generator_v2", "generate_model_card", "ModelCard",
+    "onnx_inference", "load_onnx", "ONNXSession",
+    "drift_alerting", "DriftAlertDetector", "DriftAlert", "webhook_callback",
 ]
