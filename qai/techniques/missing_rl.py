@@ -166,7 +166,7 @@ class MCTS(Technique):
                 is_terminal: Optional[Callable[[Any], bool]] = None) -> int:
         """Run MCTS from root_state; return best action."""
         if get_valid_actions is None or take_action is None:
-            raise ValueError("must provide get_valid_actions and take_action callables")
+            raise ValueError("[WHAT] must provide get_valid_actions and take_action callables\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         root = _MCTSNode(root_state)
         root.untried_actions = list(get_valid_actions(root_state))
         for _ in range(self.n_simulations):
@@ -231,7 +231,7 @@ class MuZero(Technique):
             import torch
             import torch.nn as nn
         except ImportError:
-            raise ImportError("MuZero requires PyTorch")
+            raise ImportError("[WHAT] MuZero requires PyTorch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         # NOTE: do NOT store `torch` / `nn` as instance attributes — they are
         # modules and cannot be pickled (breaks qai.save_model). Import them
         # locally in any method that needs them instead.

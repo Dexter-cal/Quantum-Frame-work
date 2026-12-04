@@ -32,7 +32,7 @@ class BayesianRidge(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -71,7 +71,7 @@ class ARDRegression(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -110,7 +110,7 @@ class HuberRegressor(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -147,7 +147,7 @@ class RANSACRegressor(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -186,7 +186,7 @@ class TheilSenRegressor(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -225,7 +225,7 @@ class QuantileRegressor(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -262,7 +262,7 @@ class DecisionTreeRegressor(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -299,7 +299,7 @@ class RandomForestRegressor(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -336,7 +336,7 @@ class AdaBoostRegressor(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -373,7 +373,7 @@ class GradientBoostingRegressor(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:

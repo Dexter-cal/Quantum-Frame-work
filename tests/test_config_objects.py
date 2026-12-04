@@ -30,7 +30,7 @@ def _torch_available():
 # import time on the first qai.build(technique="transformer") call.
 if not _torch_available():
     print("SKIP: torch not installed -- test_config_objects requires it")
-    sys.exit(0)
+    if not os.environ.get("PYTEST_RUNNING"): sys.exit(0)
 
 print("=" * 70)
 print("TEST 1: All 17 config classes importable from qai")

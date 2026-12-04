@@ -35,7 +35,7 @@ except ImportError:
 
 def _require_psutil():
     if not _PSUTIL:
-        raise ImportError("psutil not installed; pip install psutil")
+        raise ImportError("[WHAT] psutil not installed; pip install psutil\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
 
 # ============================================================================

@@ -311,7 +311,7 @@ class UniversalConverter:
                 import onnx
                 return onnx.load(path)
             except ImportError:
-                raise ImportError("onnx not installed; pip install onnx")
+                raise ImportError("[WHAT] onnx not installed; pip install onnx\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         elif ext == ".gguf":
             # ONE GGUF reader lives in qai.conversion.import_model; the
             # formats surface delegates (it used to raise NotImplementedError
@@ -406,7 +406,7 @@ class UniversalConverter:
                     weights[key] = f.get_tensor(key)
             return weights
         except ImportError:
-            raise ImportError("safetensors not installed; pip install safetensors")
+            raise ImportError("[WHAT] safetensors not installed; pip install safetensors\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     @staticmethod
     def _save_safetensors(model: Any, path: str) -> str:
@@ -415,7 +415,7 @@ class UniversalConverter:
             from safetensors.numpy import save_file as np_save_file
             from safetensors.torch import save_file as torch_save_file
         except ImportError:
-            raise ImportError("safetensors not installed; pip install safetensors")
+            raise ImportError("[WHAT] safetensors not installed; pip install safetensors\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         weights = _get_weights_dict(model)
         # try torch first (supports GPU tensors)
@@ -437,7 +437,7 @@ class UniversalConverter:
         try:
             import torch
         except ImportError:
-            raise ImportError("torch required for ONNX export")
+            raise ImportError("[WHAT] torch required for ONNX export\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         torch_model = model
         if hasattr(model, "technique") and hasattr(model.technique, "net"):
@@ -446,7 +446,7 @@ class UniversalConverter:
             torch_model = model.technique._model
 
         if not isinstance(torch_model, torch.nn.Module):
-            raise ValueError("model doesn't have a torch.nn.Module for ONNX export")
+            raise ValueError("[WHAT] model doesn't have a torch.nn.Module for ONNX export\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         torch_model.eval()
         # determine input shape
@@ -551,7 +551,7 @@ def to_tflite(model: Any, path: str) -> str:
             f.write(tflite_model)
         return path
     except ImportError:
-        raise ImportError("tensorflow not installed; pip install tensorflow")
+        raise ImportError("[WHAT] tensorflow not installed; pip install tensorflow\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
 
 def detect_format(path: str) -> Dict[str, Any]:

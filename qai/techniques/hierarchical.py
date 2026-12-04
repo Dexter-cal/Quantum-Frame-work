@@ -25,7 +25,7 @@ class HierarchicalClustering(Technique):
     def forward(self, x):
         """Hierarchical clustering assigns new samples to the nearest cluster centroid."""
         if not self._trained or self._last_X is None:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:

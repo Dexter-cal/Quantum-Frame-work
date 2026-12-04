@@ -10,7 +10,7 @@ import numpy as np
 class Pipeline:
     def __init__(self, models: list):
         if not models:
-            raise ValueError("Pipeline requires a non-empty list of models")
+            raise ValueError("[WHAT] Pipeline requires a non-empty list of models\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.models = models
 
     def train(self, X, y=None, verbose=True):
@@ -42,7 +42,7 @@ class Pipeline:
             return Pipeline(self.models + other_model.models)
         elif isinstance(other_model, Model):
             return Pipeline(self.models + [other_model])
-        raise TypeError("pipe_to requires a Model or Pipeline instance")
+        raise TypeError("[WHAT] pipe_to requires a Model or Pipeline instance\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def __repr__(self):
         chain = " -> ".join(m.technique_name for m in self.models)

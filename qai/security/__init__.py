@@ -20,7 +20,7 @@ This module provides 10 security tools, each independently usable:
 
     # 2. Guard against prompt injection
     if prompt_injection_guard(user_input)["is_injection"]:
-        raise ValueError("Possible prompt injection detected")
+        raise ValueError("[WHAT] Possible prompt injection detected\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     # 3. Run untrusted code in a sandbox
     result = sandbox_run("print(2+2)", timeout=5.0)

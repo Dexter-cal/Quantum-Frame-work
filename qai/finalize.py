@@ -422,7 +422,7 @@ class UniversalManipulator:
     def apply(self) -> Dict[str, Any]:
         """Apply all queued operations."""
         if self._model is None and not hasattr(self, "_data"):
-            raise RuntimeError("No model or data loaded")
+            raise RuntimeError("[WHAT] No model or data loaded\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         results = {"ops_applied": 0, "ops": []}
         model = copy.deepcopy(self._model) if not self._dry_run else self._model

@@ -21,7 +21,7 @@ def resize_image(image: Any, size: Tuple[int, int] = (224, 224)) -> np.ndarray:
         col_indices = np.linspace(0, W_orig - 1, W_target).astype(int)
         return img[np.ix_(row_indices, col_indices, np.arange(C))]
     else:
-        raise ValueError("Image array must be 2D or 3D.")
+        raise ValueError("[WHAT] Image array must be 2D or 3D.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
 def normalize_image(image: Any, mean: Tuple[float, ...] = (0.485, 0.456, 0.406), std: Tuple[float, ...] = (0.229, 0.224, 0.225)) -> np.ndarray:
     """Normalizes RGB image channels (x - mean) / std."""

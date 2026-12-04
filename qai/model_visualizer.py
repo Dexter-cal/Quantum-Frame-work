@@ -66,22 +66,29 @@ from typing import Any, Dict, List, Optional, Tuple
 import numpy as np
 
 # Matplotlib backend: use Agg if headless, otherwise interactive
-import matplotlib
-if not os.environ.get("DISPLAY"):
-    matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-import matplotlib.patches as mpatches
-from matplotlib.patches import FancyBboxPatch, FancyArrowPatch, Circle, Rectangle
-import matplotlib.font_manager as fm
-
-# Try to use Chinese-compatible fonts
 try:
-    fm.fontManager.addfont('/usr/share/fonts/truetype/chinese/NotoSansSC-Regular.ttf')
-    plt.rcParams['font.sans-serif'] = ['Noto Sans SC', 'DejaVu Sans']
-    plt.rcParams['axes.unicode_minus'] = False
-except Exception:
-    plt.rcParams['font.sans-serif'] = ['DejaVu Sans']
-    plt.rcParams['axes.unicode_minus'] = False
+    import matplotlib
+    if not os.environ.get("DISPLAY"):
+        matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    import matplotlib.patches as mpatches
+    from matplotlib.patches import FancyBboxPatch, FancyArrowPatch, Circle, Rectangle
+    import matplotlib.font_manager as fm
+except ImportError:
+    matplotlib = None
+    plt = None
+    mpatches = None
+    fm = None
+
+# Try to use Chinese-compatible fonts (only if matplotlib is available)
+if plt is not None:
+    try:
+        fm.fontManager.addfont('/usr/share/fonts/truetype/chinese/NotoSansSC-Regular.ttf')
+        plt.rcParams['font.sans-serif'] = ['Noto Sans SC', 'DejaVu Sans']
+        plt.rcParams['axes.unicode_minus'] = False
+    except Exception:
+        plt.rcParams['font.sans-serif'] = ['DejaVu Sans']
+        plt.rcParams['axes.unicode_minus'] = False
 
 
 # Color palette for different layer/model types
@@ -219,7 +226,7 @@ def visualize_pipeline(builder_or_pipeline, save: Optional[str] = None) -> str:
     if hasattr(builder_or_pipeline, "pieces"):
         return visualize_architecture(builder_or_pipeline, save=save)
     if not hasattr(builder_or_pipeline, "steps"):
-        raise ValueError("Expected PipelineBuilder, DAGPipeline, or FederatedBridge")
+        raise ValueError("[WHAT] Expected PipelineBuilder, DAGPipeline, or FederatedBridge\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     steps = builder_or_pipeline.steps
     order = (builder_or_pipeline._order

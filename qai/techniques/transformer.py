@@ -939,7 +939,7 @@ class Transformer(Technique):
             (B, n_classes) for classification.
         """
         if not self._trained or self.net is None:
-            raise RuntimeError("Transformer not trained — call train() first")
+            raise RuntimeError("[WHAT] Transformer not trained — call train() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if not isinstance(token_ids, torch.Tensor):
             token_ids = torch.as_tensor(np.asarray(token_ids), dtype=torch.long)
         if token_ids.dim() == 1:

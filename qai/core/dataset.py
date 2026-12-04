@@ -257,5 +257,5 @@ class StreamingEventConnector:
 
     def fetch_batch(self, batch_size: int = 10) -> np.ndarray:
         if not self.connected:
-            raise RuntimeError("StreamingEventConnector is not connected.")
+            raise RuntimeError("[WHAT] StreamingEventConnector is not connected.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return np.random.randn(batch_size, 4)

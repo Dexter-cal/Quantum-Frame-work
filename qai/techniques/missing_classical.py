@@ -52,7 +52,7 @@ class GaussianProcess(Technique):
         super().__init__(task=task, kernel=kernel, alpha=alpha,
                          n_restarts_optimizer=n_restarts_optimizer, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed; pip install scikit-learn")
+            raise ImportError("[WHAT] scikit-learn not installed; pip install scikit-learn\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.gaussian_process import GaussianProcessRegressor, GaussianProcessClassifier
         from sklearn.gaussian_process.kernels import RBF, Matern, RationalQuadratic
         kernels = {"rbf": RBF(), "matern": Matern(), "rational_quadratic": RationalQuadratic()}
@@ -96,7 +96,7 @@ class NMF(Technique):
                  init: str = "nndsvda", **kw):
         super().__init__(n_components=n_components, max_iter=max_iter, init=init, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.decomposition import NMF as SKNMF
         self._model = SKNMF(n_components=n_components, max_iter=max_iter, init=init)
 
@@ -131,7 +131,7 @@ class FactorAnalysis(Technique):
     def __init__(self, n_components: int = 2, max_iter: int = 1000, **kw):
         super().__init__(n_components=n_components, max_iter=max_iter, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.decomposition import FactorAnalysis as SKFA
         self._model = SKFA(n_components=n_components, max_iter=max_iter)
 
@@ -160,7 +160,7 @@ class IsotonicRegression(Technique):
                  increasing: bool = True, **kw):
         super().__init__(y_min=y_min, y_max=y_max, increasing=increasing, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.isotonic import IsotonicRegression as SKIR
         self._model = SKIR(y_min=y_min, y_max=y_max, increasing=increasing)
         self._X_train = None
@@ -191,7 +191,7 @@ class BIRCH(Technique):
     def __init__(self, n_clusters: int = 3, threshold: float = 0.5, **kw):
         super().__init__(n_clusters=n_clusters, threshold=threshold, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.cluster import Birch
         self._model = Birch(n_clusters=n_clusters, threshold=threshold)
 
@@ -218,7 +218,7 @@ class OPTICS(Technique):
     def __init__(self, min_samples: int = 5, max_eps: float = np.inf, **kw):
         super().__init__(min_samples=min_samples, max_eps=max_eps, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.cluster import OPTICS as SKOPTICS
         self._model = SKOPTICS(min_samples=min_samples, max_eps=max_eps)
 
@@ -243,7 +243,7 @@ class MeanShift(Technique):
     def __init__(self, bandwidth: Optional[float] = None, **kw):
         super().__init__(bandwidth=bandwidth, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.cluster import MeanShift
         self._model = MeanShift(bandwidth=bandwidth)
         self._cluster_centers = None
@@ -273,7 +273,7 @@ class AffinityPropagation(Technique):
     def __init__(self, damping: float = 0.5, max_iter: int = 200, **kw):
         super().__init__(damping=damping, max_iter=max_iter, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.cluster import AffinityPropagation as SKAP
         self._model = SKAP(damping=damping, max_iter=max_iter)
         self._cluster_centers = None
@@ -305,7 +305,7 @@ class MDS(Technique):
         super().__init__(n_components=n_components, max_iter=max_iter,
                          dissimilarity=dissimilarity, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.manifold import MDS as SKMDS
         self._model = SKMDS(n_components=n_components, max_iter=max_iter,
                               dissimilarity=dissimilarity, normalized_stress="auto")
@@ -331,7 +331,7 @@ class PLSCanonical(Technique):
     def __init__(self, n_components: int = 2, **kw):
         super().__init__(n_components=n_components, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.cross_decomposition import PLSCanonical as SKPLS
         self._model = SKPLS(n_components=n_components)
 
@@ -355,7 +355,7 @@ class CCA(Technique):
     def __init__(self, n_components: int = 2, **kw):
         super().__init__(n_components=n_components, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.cross_decomposition import CCA as SKCCA
         self._model = SKCCA(n_components=n_components)
 
@@ -382,7 +382,7 @@ class KernelDensityEstimator(Technique):
     def __init__(self, bandwidth: float = 1.0, kernel: str = "gaussian", **kw):
         super().__init__(bandwidth=bandwidth, kernel=kernel, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.neighbors import KernelDensity
         self._model = KernelDensity(bandwidth=bandwidth, kernel=kernel)
 
@@ -414,7 +414,7 @@ class CovarianceEstimator(Technique):
                  shrinkage: float = 0.1, **kw):
         super().__init__(method=method, shrinkage=shrinkage, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if method == "empirical":
             from sklearn.covariance import EmpiricalCovariance
             self._model = EmpiricalCovariance()
@@ -456,7 +456,7 @@ class ProbabilityCalibrator(Technique):
     def __init__(self, method: str = "isotonic", cv: int = 3, **kw):
         super().__init__(method=method, cv=cv, **kw)
         if _SK is None:
-            raise ImportError("scikit-learn not installed")
+            raise ImportError("[WHAT] scikit-learn not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.calibration import CalibratedClassifierCV
         self._calibrator_cls = CalibratedClassifierCV
         self._method = method

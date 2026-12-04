@@ -225,7 +225,7 @@ class DataPipeline:
     def transform(self, X: Any) -> np.ndarray:
         """Apply the fitted pipeline to new data."""
         if not self._fitted:
-            raise RuntimeError("Pipeline not fitted — call .fit(X, y) first")
+            raise RuntimeError("[WHAT] Pipeline not fitted — call .fit(X, y) first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         X_arr = np.asarray(X, dtype=object) if not isinstance(X, np.ndarray) else X
         if X_arr.ndim == 1:
             X_arr = X_arr.reshape(-1, 1)

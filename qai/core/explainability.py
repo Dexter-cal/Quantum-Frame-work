@@ -17,7 +17,7 @@ def feature_importance(model: Any) -> Dict[str, float]:
         coef = inner.coef_
         imps = np.abs(coef).mean(axis=0) if coef.ndim > 1 else np.abs(coef)
     else:
-        raise AttributeError("Model does not expose feature_importances_ or coef_")
+        raise AttributeError("[WHAT] Model does not expose feature_importances_ or coef_\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     imps = np.array(imps)
     norm_imps = imps / (imps.sum() + 1e-12)

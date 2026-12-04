@@ -799,7 +799,7 @@ class MediaManipulator:
     def apply(self) -> np.ndarray:
         """Execute all queued operations and return the result."""
         if self._image is None:
-            raise RuntimeError("No image loaded — call .load() first")
+            raise RuntimeError("[WHAT] No image loaded — call .load() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         img = self._image.copy()
         for op in self._ops:
             img = self._execute_op(img, op)

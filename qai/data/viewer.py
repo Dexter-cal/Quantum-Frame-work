@@ -10,7 +10,10 @@ from __future__ import annotations
 import os, json, math, time
 from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
-import pandas as pd
+try:
+    import pandas as pd
+except ImportError:
+    pd = None
 
 
 class DataViewer:

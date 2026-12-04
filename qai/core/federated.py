@@ -14,7 +14,7 @@ class FederatedServer:
     def aggregate(self, client_weights: List[np.ndarray]) -> np.ndarray:
         """Federated Averaging (FedAvg) protocol across client model weights."""
         if not client_weights:
-            raise ValueError("client_weights cannot be empty")
+            raise ValueError("[WHAT] client_weights cannot be empty\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.global_weights = np.mean(client_weights, axis=0)
         return self.global_weights
 

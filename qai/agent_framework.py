@@ -74,7 +74,7 @@ class Tool:
     def __call__(self, *args, **kwargs):
         if self.func:
             return self.func(*args, **kwargs)
-        raise NotImplementedError("Tool has no function")
+        raise NotImplementedError("[WHAT] Tool has no function\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def schema(self) -> Dict:
         """Return a JSON-schema-like description for the LLM."""
@@ -180,7 +180,7 @@ class Agent:
 
     def run(self, query: str) -> str:
         """Run the agent on a query. Override in subclasses."""
-        raise NotImplementedError("Override run() in subclass")
+        raise NotImplementedError("[WHAT] Override run() in subclass\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
 
 # =====================================================================

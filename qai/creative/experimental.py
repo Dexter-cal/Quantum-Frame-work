@@ -56,7 +56,7 @@ class ModelDreamer:
                initial_noise: Optional[np.ndarray] = None) -> np.ndarray:
         """Optimise an input to maximise target neuron's activation."""
         if not _TORCH:
-            raise ImportError("ModelDreamer requires torch")
+            raise ImportError("[WHAT] ModelDreamer requires torch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = (initial_noise if initial_noise is not None
               else np.random.randn(*self.input_shape)).astype(np.float32)
         x = torch.tensor(x, requires_grad=True)
@@ -232,7 +232,7 @@ class ConceptBottleneckModel:
     def __init__(self, n_input_features: int, n_concepts: int, n_classes: int,
                  hidden: int = 32):
         if not _TORCH:
-            raise ImportError("ConceptBottleneckModel requires torch")
+            raise ImportError("[WHAT] ConceptBottleneckModel requires torch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.encoder = nn.Sequential(
             nn.Linear(n_input_features, hidden), nn.ReLU(),
             nn.Linear(hidden, n_concepts), nn.Sigmoid(),

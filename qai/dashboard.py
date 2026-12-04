@@ -287,7 +287,7 @@ def handle_api_metadata(_) -> Dict[str, Any]:
 def handle_api_predict(body) -> Dict[str, Any]:
     input_data = body.get("input")
     if input_data is None:
-        raise ValueError("missing 'input' field")
+        raise ValueError("[WHAT] missing 'input' field\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     arr = np.asarray(input_data, dtype=float)
     pred = STATE["model"].predict(arr)
     if hasattr(pred, "tolist"):
@@ -298,7 +298,7 @@ def handle_api_predict(body) -> Dict[str, Any]:
 def handle_api_explain(body) -> Dict[str, Any]:
     input_data = body.get("input")
     if input_data is None:
-        raise ValueError("missing 'input' field")
+        raise ValueError("[WHAT] missing 'input' field\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     arr = np.asarray(input_data, dtype=float)
     result = STATE["model"].explain(arr)
     # Convert numpy types for JSON

@@ -263,7 +263,7 @@ def _restore_weights(model, weights: Dict[str, np.ndarray], fmt: str) -> None:
 
     technique = getattr(model, "technique", None)
     if technique is None:
-        raise ValueError("Model has no technique attribute")
+        raise ValueError("[WHAT] Model has no technique attribute\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     if fmt == "qai_w_b":
         if "w" in weights:
@@ -345,7 +345,7 @@ def _extract_technique_config(model) -> Dict[str, Any]:
 
     technique = getattr(model, "technique", None)
     if technique is None:
-        raise ValueError("Model has no technique attribute")
+        raise ValueError("[WHAT] Model has no technique attribute\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     config = {
         "technique_name": technique.name,

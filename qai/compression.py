@@ -32,7 +32,7 @@ class Quantizer:
     def quantize_int8(model: Any) -> Dict[str, Any]:
         """Quantize model weights to int8 (simulated)."""
         if not _TORCH:
-            raise ImportError("torch required for quantization")
+            raise ImportError("[WHAT] torch required for quantization\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         stats = {"layers": {}, "original_bytes": 0, "quantized_bytes": 0}
         if hasattr(model, "state_dict"):
             sd = model.state_dict()
@@ -59,7 +59,7 @@ class Quantizer:
     def quantize_fp16(model: Any) -> Dict[str, Any]:
         """Quantize model to float16."""
         if not _TORCH:
-            raise ImportError("torch required")
+            raise ImportError("[WHAT] torch required\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if hasattr(model, "half"):
             model.half()
             return {"method": "fp16", "applied": True, "size_reduction": "50%"}
@@ -69,7 +69,7 @@ class Quantizer:
     def dynamic_quantize(model: Any) -> Any:
         """Apply torch dynamic quantization."""
         if not _TORCH:
-            raise ImportError("torch required")
+            raise ImportError("[WHAT] torch required\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         try:
             quantized = torch.quantization.quantize_dynamic(
                 model, {nn.Linear}, dtype=torch.qint8

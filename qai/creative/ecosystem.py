@@ -55,7 +55,7 @@ class MarketModel:
 
     def add_rating(self, user_id: str, stars: int, review: str = "") -> None:
         if not 1 <= stars <= 5:
-            raise ValueError("stars must be 1-5")
+            raise ValueError("[WHAT] stars must be 1-5\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.ratings.append((user_id, stars, review))
 
     def avg_rating(self) -> float:

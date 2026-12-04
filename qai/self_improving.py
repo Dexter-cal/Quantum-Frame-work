@@ -243,7 +243,7 @@ class ContinuousLearner:
     def rollback(self, steps: int = 1) -> Dict[str, Any]:
         """Revert the model to N versions ago (if a snapshot exists)."""
         if not self._versions:
-            raise RuntimeError("No versions saved yet -- cannot rollback")
+            raise RuntimeError("[WHAT] No versions saved yet -- cannot rollback\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         steps = max(1, min(steps, len(self._versions)))
         snapshot = self._versions[-steps]
         try:
@@ -791,7 +791,7 @@ class ModelGuardian:
     def serve(self, x):
         """Predict + observe + maybe retrain + maybe alert. Returns prediction."""
         if self._shutdown:
-            raise RuntimeError("ModelGuardian has been shut down")
+            raise RuntimeError("[WHAT] ModelGuardian has been shut down\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         try:
             pred = self.model.predict(x)
         except Exception as e:

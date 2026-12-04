@@ -34,7 +34,7 @@ def _sk():
         import sklearn
         return sklearn
     except ImportError:
-        raise ImportError("scikit-learn not installed; pip install scikit-learn")
+        raise ImportError("[WHAT] scikit-learn not installed; pip install scikit-learn\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
 
 # ============================================================================

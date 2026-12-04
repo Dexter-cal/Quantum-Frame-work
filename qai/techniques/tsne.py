@@ -30,7 +30,7 @@ class TSNE(Technique):
     def forward(self, x):
         """t-SNE embedding for input points based on nearest trained reference points."""
         if not self._trained or self.embedding_ is None:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -44,7 +44,7 @@ class TSNE(Technique):
     # --- unique tools ---
     def embedding(self):
         if not self._trained:
-            raise RuntimeError("embedding() requires a fitted model.")
+            raise RuntimeError("[WHAT] embedding() requires a fitted model.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return self.embedding_
 
     def kl_divergence(self):

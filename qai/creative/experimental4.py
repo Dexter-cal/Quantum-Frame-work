@@ -123,7 +123,7 @@ class ModelInsurance:
                     loss_amount: float) -> Dict[str, Any]:
         """File a claim against the policy."""
         if not self.policy:
-            raise RuntimeError("No policy issued; call issue_policy() first")
+            raise RuntimeError("[WHAT] No policy issued; call issue_policy() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if loss_amount <= self.policy["deductible"]:
             return {"approved": False, "reason": "below deductible",
                      "deductible": self.policy["deductible"]}

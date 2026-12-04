@@ -114,7 +114,7 @@ class PagedKVCache:
             page_id = self._free_pages.get_nowait()
         except queue.Empty:
             if self._next_page_id >= self.max_pages:
-                raise RuntimeError("KV cache exhausted — increase max_pages")
+                raise RuntimeError("[WHAT] KV cache exhausted — increase max_pages\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
             page_id = self._next_page_id
             self._next_page_id += 1
             # Allocate tensors
@@ -289,7 +289,7 @@ class _GenFuture:
 
     def result(self, timeout: float = 60.0) -> List[int]:
         if not self._event.wait(timeout):
-            raise TimeoutError("Generation timed out")
+            raise TimeoutError("[WHAT] Generation timed out\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if self._error:
             raise self._error
         return self._result
@@ -297,7 +297,7 @@ class _GenFuture:
     def __iter__(self):
         """For streaming: iterate over tokens."""
         if not self.stream:
-            raise RuntimeError("Not a streaming future")
+            raise RuntimeError("[WHAT] Not a streaming future\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         while True:
             token = self._token_queue.get()
             if token is None:

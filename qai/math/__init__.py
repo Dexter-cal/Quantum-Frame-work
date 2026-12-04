@@ -5,7 +5,10 @@ probability, statistics, information theory, distance metrics, and signal/convol
 from __future__ import annotations
 import math
 import numpy as np
-from scipy import stats
+try:
+    from scipy import stats
+except ImportError:
+    stats = None
 from typing import Dict, Any, List, Tuple, Callable, Optional, Union
 
 
@@ -456,7 +459,7 @@ def exponential_pdf(x: float, scale: float = 1.0) -> float:
 def bayes_theorem(prior_a: float, likelihood_b_given_a: float, marginal_b: float) -> float:
     """Posterior P(A|B) = P(B|A) * P(A) / P(B)."""
     if marginal_b <= 0:
-        raise ValueError("Marginal probability marginal_b must be > 0")
+        raise ValueError("[WHAT] Marginal probability marginal_b must be > 0\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     return float((likelihood_b_given_a * prior_a) / marginal_b)
 
 def joint_probability(p_a: float, p_b_given_a: float) -> float:
@@ -470,7 +473,7 @@ def marginal_probability(joint_probabilities: Any) -> float:
 def conditional_probability(p_joint: float, p_given: float) -> float:
     """Conditional probability P(A|B) = P(A, B) / P(B)."""
     if p_given <= 0:
-        raise ValueError("p_given must be > 0")
+        raise ValueError("[WHAT] p_given must be > 0\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     return float(p_joint / p_given)
 
 def expectation(values: Any, probabilities: Any) -> float:
@@ -637,7 +640,7 @@ def convolve(signal: Any, kernel: Any, mode: str = "same") -> np.ndarray:
         from scipy.signal import convolve2d
         return convolve2d(s, k, mode=mode)
     else:
-        raise ValueError("Dimensions of signal and kernel must match (1D or 2D)")
+        raise ValueError("[WHAT] Dimensions of signal and kernel must match (1D or 2D)\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
 def pooling(matrix: Any, pool_size: Tuple[int, int] = (2, 2), mode: str = "max") -> np.ndarray:
     """2D spatial pooling (max or average)."""

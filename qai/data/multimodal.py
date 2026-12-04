@@ -23,7 +23,10 @@ import os, io, re, math, time, json, hashlib, warnings
 from collections import defaultdict, Counter
 from typing import Any, Callable, Dict, List, Optional, Tuple, Union
 import numpy as np
-import pandas as pd
+try:
+    import pandas as pd
+except ImportError:
+    pd = None
 
 
 # ============================================================================
@@ -282,7 +285,7 @@ class VideoProcessor:
                 raise IOError(f"cannot open video: {path}")
             return cap
         except ImportError:
-            raise ImportError("opencv-python not installed; pip install opencv-python")
+            raise ImportError("[WHAT] opencv-python not installed; pip install opencv-python\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     @staticmethod
     def extract_frames(path: str, max_frames: int = 100,
@@ -358,7 +361,7 @@ class AudioProcessor:
                     samples = np.frombuffer(frames, dtype=np.int16).astype(np.float32) / 32768.0
                     return samples, wf.getframerate()
             except Exception:
-                raise ImportError("install librosa (pip install librosa) or provide WAV files")
+                raise ImportError("[WHAT] install librosa (pip install librosa) or provide WAV files\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     @staticmethod
     def spectrogram(samples: np.ndarray, sr: int,
@@ -380,7 +383,7 @@ class AudioProcessor:
             import librosa
             return librosa.feature.mfcc(y=samples, sr=sr, n_mfcc=n_mfcc)
         except ImportError:
-            raise ImportError("librosa required for MFCC; pip install librosa")
+            raise ImportError("[WHAT] librosa required for MFCC; pip install librosa\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     @staticmethod
     def mel_spectrogram(samples: np.ndarray, sr: int) -> np.ndarray:
@@ -389,7 +392,7 @@ class AudioProcessor:
             import librosa
             return librosa.feature.melspectrogram(y=samples, sr=sr)
         except ImportError:
-            raise ImportError("librosa required; pip install librosa")
+            raise ImportError("[WHAT] librosa required; pip install librosa\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     @staticmethod
     def stats(samples: np.ndarray, sr: int) -> Dict[str, Any]:

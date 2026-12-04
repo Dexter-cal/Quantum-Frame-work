@@ -602,7 +602,7 @@ class WorkflowNode:
     def __init__(self, node_id: str, op: Union[str, Callable],
                  name: Optional[str] = None, config: Optional[dict] = None):
         if not node_id or not isinstance(node_id, str):
-            raise ValueError("node_id must be a non-empty string")
+            raise ValueError("[WHAT] node_id must be a non-empty string\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.node_id = node_id
         self.name = name or node_id
         self.config = dict(config or {})

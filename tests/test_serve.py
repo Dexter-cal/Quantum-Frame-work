@@ -19,7 +19,7 @@ def _flask_available():
 # time on the first build_flask_app() call.
 if not _flask_available():
     print("SKIP: Flask not installed -- test_serve requires it")
-    sys.exit(0)
+    if not os.environ.get("PYTEST_RUNNING"): sys.exit(0)
 
 
 np.random.seed(42)

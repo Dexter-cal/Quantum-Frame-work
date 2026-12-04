@@ -761,13 +761,13 @@ class WeightsMemory:
     def snapshot(self) -> Dict[str, np.ndarray]:
         """Return a deep copy of the weight snapshot."""
         if self._snapshot is None:
-            raise RuntimeError("WeightsMemory not attached — call .attach(model) first")
+            raise RuntimeError("[WHAT] WeightsMemory not attached — call .attach(model) first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return {k: v.copy() for k, v in self._snapshot.items()}
 
     def hash(self) -> str:
         """Return the SHA-256 hash of the snapshot."""
         if self._hash is None:
-            raise RuntimeError("WeightsMemory not attached")
+            raise RuntimeError("[WHAT] WeightsMemory not attached\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return self._hash
 
     def diff(self, model) -> Dict[str, Any]:
@@ -778,7 +778,7 @@ class WeightsMemory:
             and overall stats.
         """
         if self._snapshot is None:
-            raise RuntimeError("WeightsMemory not attached")
+            raise RuntimeError("[WHAT] WeightsMemory not attached\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         # Get current weights
         current: Dict[str, np.ndarray] = {}
@@ -807,7 +807,7 @@ class WeightsMemory:
                     pass
 
         if not current:
-            raise ValueError("Could not extract current weights from model")
+            raise ValueError("[WHAT] Could not extract current weights from model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         diffs: Dict[str, Dict[str, float]] = {}
         all_abs_changes: List[float] = []
@@ -851,7 +851,7 @@ class WeightsMemory:
           - Any sklearn-backed qai model with `coef_`/`intercept_`
         """
         if self._snapshot is None:
-            raise RuntimeError("WeightsMemory not attached")
+            raise RuntimeError("[WHAT] WeightsMemory not attached\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         # Path 1: PyTorch state_dict (Transformer, NeuralNetwork)
         target = None

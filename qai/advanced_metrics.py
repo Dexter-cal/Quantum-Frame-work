@@ -54,7 +54,7 @@ def perplexity(model, X, **kwargs) -> float:
         X = X.astype(np.int64)
     tech = model.technique
     if not hasattr(tech, "_forward_logits"):
-        raise ValueError("Model doesn't expose _forward_logits() — can't compute perplexity")
+        raise ValueError("[WHAT] Model doesn't expose _forward_logits() — can't compute perplexity\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     with torch.no_grad():
         if hasattr(tech, "eval"):
             tech.eval()
@@ -90,7 +90,7 @@ def bleu(references: List[str], hypotheses: List[str],
     if weights is None:
         weights = [1.0 / max_n] * max_n
     if len(references) != len(hypotheses):
-        raise ValueError("references and hypotheses must have same length")
+        raise ValueError("[WHAT] references and hypotheses must have same length\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     if not references:
         return 0.0
 
@@ -146,7 +146,7 @@ def rouge(references: List[str], hypotheses: List[str],
         Dict with 'precision', 'recall', 'f1'
     """
     if len(references) != len(hypotheses):
-        raise ValueError("references and hypotheses must have same length")
+        raise ValueError("[WHAT] references and hypotheses must have same length\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     refs = [r.lower().split() for r in references]
     hyps = [h.lower().split() for h in hypotheses]
     from collections import Counter
@@ -177,7 +177,7 @@ def meteor(references: List[str], hypotheses: List[str]) -> float:
         METEOR score (0-1)
     """
     if len(references) != len(hypotheses):
-        raise ValueError("references and hypotheses must have same length")
+        raise ValueError("[WHAT] references and hypotheses must have same length\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     total_score = 0.0
     for ref, hyp in zip(references, hypotheses):
         ref_tokens = set(ref.lower().split())
@@ -411,7 +411,7 @@ def clip_score(images, texts, clip_model=None, clip_processor=None,
         strict: refuse the approximate fallback (raise ImportError)
     """
     if len(images) != len(texts):
-        raise ValueError("images and texts must have same length")
+        raise ValueError("[WHAT] images and texts must have same length\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     if clip_model is not None:
         import torch  # real-CLIP paths need torch tensors

@@ -86,7 +86,7 @@ def get_system_time() -> Dict[str, str]:
 def set_num_threads(n_threads: int) -> int:
     """Sets CPU thread parallelism limit for NumPy / OpenMP / PyTorch."""
     if not isinstance(n_threads, int) or n_threads <= 0:
-        raise ValueError("n_threads must be a positive integer")
+        raise ValueError("[WHAT] n_threads must be a positive integer\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     os.environ["OMP_NUM_THREADS"] = str(n_threads)
     os.environ["OPENBLAS_NUM_THREADS"] = str(n_threads)

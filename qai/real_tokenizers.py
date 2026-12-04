@@ -135,7 +135,7 @@ class SentencePieceWrapper(RealTokenizer):
         try:
             import sentencepiece as spm
         except ImportError:
-            raise ImportError("pip install sentencepiece")
+            raise ImportError("[WHAT] pip install sentencepiece\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         # Write texts to a temp file
         corpus_path = model_path + ".corpus"
         with open(corpus_path, "w") as f:
@@ -148,12 +148,12 @@ class SentencePieceWrapper(RealTokenizer):
 
     def encode(self, text: str) -> List[int]:
         if self._sp is None:
-            raise RuntimeError("Tokenizer not trained — call train() first")
+            raise RuntimeError("[WHAT] Tokenizer not trained — call train() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return self._sp.encode(text)
 
     def decode(self, ids: List[int]) -> str:
         if self._sp is None:
-            raise RuntimeError("Tokenizer not trained")
+            raise RuntimeError("[WHAT] Tokenizer not trained\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return self._sp.decode(ids)
 
     @property

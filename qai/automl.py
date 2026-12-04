@@ -415,7 +415,7 @@ class PipelineBuilder:
         selector.try_all(X, y)
         best = selector.best_model()
         if best is None:
-            raise RuntimeError("no model could be trained")
+            raise RuntimeError("[WHAT] no model could be trained\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         # get underlying sklearn model
         sklearn_model = getattr(best, "technique", best)

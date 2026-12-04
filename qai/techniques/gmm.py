@@ -67,7 +67,7 @@ class GaussianMixtureModel(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -79,7 +79,7 @@ class GaussianMixtureModel(Technique):
     def predict_proba(self, x):
         """Return component posterior probabilities for x."""
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict_proba.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict_proba.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         if x.ndim == 1:
             x = x.reshape(1, -1)
@@ -88,7 +88,7 @@ class GaussianMixtureModel(Technique):
     def score_samples(self, x):
         """Compute the log-likelihood of each sample under the model."""
         if not self._trained:
-            raise RuntimeError("Model must be fitted before score_samples.")
+            raise RuntimeError("[WHAT] Model must be fitted before score_samples.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         if x.ndim == 1:
             x = x.reshape(1, -1)

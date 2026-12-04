@@ -104,13 +104,13 @@ class LangChainAdapter:
 
     def as_llm(self):
         if self._impl is None:
-            raise ImportError("langchain is not installed; pip install langchain")
+            raise ImportError("[WHAT] langchain is not installed; pip install langchain\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return self._impl
 
     def as_embedding(self):
         lc_emb = _try_import("langchain.schema.embeddings")
         if lc_emb is None:
-            raise ImportError("langchain is not installed")
+            raise ImportError("[WHAT] langchain is not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         model = self.model
 
         class _QaiEmb(lc_emb.Embeddings):
@@ -134,7 +134,7 @@ class LlamaIndexAdapter:
 
     def as_llm(self):
         if self._li is None:
-            raise ImportError("llama_index is not installed; pip install llama-index")
+            raise ImportError("[WHAT] llama_index is not installed; pip install llama-index\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         # LlamaIndex 0.10+ uses llama_index.llms.custom
         try:
             from llama_index.core.llms import CustomLLM, LLMMetadata, CompletionResponse
@@ -180,7 +180,7 @@ class HaystackAdapter:
 
     def as_component(self):
         if self._hs is None:
-            raise ImportError("haystack is not installed; pip install haystack-ai")
+            raise ImportError("[WHAT] haystack is not installed; pip install haystack-ai\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from haystack.core.component import component
         model = self.model
 
@@ -228,7 +228,7 @@ class HuggingFaceHub:
     def download(self, repo_id: str, filename: Optional[str] = None) -> str:
         """Download a model file from HF Hub; return local path."""
         if self._hf is None:
-            raise ImportError("huggingface_hub not installed; pip install huggingface_hub")
+            raise ImportError("[WHAT] huggingface_hub not installed; pip install huggingface_hub\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if filename:
             return self._hf.hf_hub_download(repo_id=repo_id, filename=filename,
                                               cache_dir=self.cache_dir)
@@ -238,7 +238,7 @@ class HuggingFaceHub:
     def upload(self, local_path: str, repo_id: str, token: Optional[str] = None) -> Dict[str, Any]:
         """Upload a file to a HF repo."""
         if self._hf is None:
-            raise ImportError("huggingface_hub not installed")
+            raise ImportError("[WHAT] huggingface_hub not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         api = self._hf.HfApi(token=token)
         try:
             api.upload_file(path_or_fileobj=local_path,
@@ -346,7 +346,7 @@ class FAISSIndex:
                 f"query must be a numeric array or scalar convertible to "
                 f"float32, got {type(query).__name__}: {e}") from e
         if query.size == 0:
-            raise ValueError("query must contain at least one value, got empty input")
+            raise ValueError("[WHAT] query must contain at least one value, got empty input\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         query = query.reshape(1, -1)
         if self._faiss is not None:
             if query.shape[1] != self.dim:
@@ -416,7 +416,7 @@ class ChromaStore:
                  persist_dir: Optional[str] = None):
         self._chroma = _try_import("chromadb")
         if self._chroma is None:
-            raise ImportError("chromadb not installed; pip install chromadb")
+            raise ImportError("[WHAT] chromadb not installed; pip install chromadb\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.client = self._chroma.PersistentClient(path=persist_dir or "./chroma") \
             if persist_dir else self._chroma.Client()
         self.collection = self.client.get_or_create_collection(name=collection)
@@ -444,7 +444,7 @@ class MilvusClient:
                  collection: str = "qai_default", dim: int = 64):
         self._milvus = _try_import("pymilvus")
         if self._milvus is None:
-            raise ImportError("pymilvus not installed; pip install pymilvus")
+            raise ImportError("[WHAT] pymilvus not installed; pip install pymilvus\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from pymilvus import connections, Collection, FieldSchema, CollectionSchema, DataType, utility
         connections.connect(uri=uri)
         self.dim = dim
@@ -502,7 +502,7 @@ class PgvectorStore:
             )
         self._psycopg = _try_import("psycopg")
         if self._psycopg is None:
-            raise ImportError("psycopg not installed; pip install 'psycopg[binary]'")
+            raise ImportError("[WHAT] psycopg not installed; pip install 'psycopg[binary]'\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.conn = self._psycopg.connect(dsn)
         self.table = table
         self.dim = dim
@@ -613,7 +613,7 @@ class MLflowLogger(_BaseLogger):
         super().__init__(project)
         self._mlflow = _try_import("mlflow")
         if self._mlflow is None:
-            raise ImportError("mlflow not installed; pip install mlflow")
+            raise ImportError("[WHAT] mlflow not installed; pip install mlflow\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if tracking_uri:
             self._mlflow.set_tracking_uri(tracking_uri)
         self._mlflow.set_experiment(project)
@@ -639,7 +639,7 @@ class WandBLogger(_BaseLogger):
         super().__init__(project)
         self._wandb = _try_import("wandb")
         if self._wandb is None:
-            raise ImportError("wandb not installed; pip install wandb")
+            raise ImportError("[WHAT] wandb not installed; pip install wandb\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def start_run(self, run_name: str) -> str:
         self._wandb.init(project=self.project, name=run_name)
@@ -660,7 +660,7 @@ class LangfuseTracer:
     def __init__(self, public_key: Optional[str] = None, secret_key: Optional[str] = None):
         lf = _try_import("langfuse")
         if lf is None:
-            raise ImportError("langfuse not installed; pip install langfuse")
+            raise ImportError("[WHAT] langfuse not installed; pip install langfuse\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._lf = lf
         self.client = lf.Langfuse(public_key=public_key, secret_key=secret_key) \
             if public_key else lf.Langfuse()
@@ -680,7 +680,7 @@ class ArizeLogger:
     def __init__(self, api_key: Optional[str] = None, space_key: Optional[str] = None):
         arize = _try_import("arize.pandas")
         if arize is None:
-            raise ImportError("arize not installed; pip install arize")
+            raise ImportError("[WHAT] arize not installed; pip install arize\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._arize = arize
         self.client = arize.Client(api_key=api_key, space_key=space_key) \
             if api_key and space_key else None
@@ -698,7 +698,7 @@ class PhoenixTracer:
     def __init__(self, endpoint: str = "http://localhost:6006"):
         phoenix = _try_import("phoenix")
         if phoenix is None:
-            raise ImportError("arize-phoenix not installed; pip install arize-phoenix")
+            raise ImportError("[WHAT] arize-phoenix not installed; pip install arize-phoenix\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._phoenix = phoenix
         try:
             self.session = phoenix.launch_app(endpoint=endpoint)
@@ -715,7 +715,7 @@ class HeliconeLogger:
     def __init__(self, api_key: Optional[str] = None):
         helicone = _try_import("helicone")
         if helicone is None:
-            raise ImportError("helicone not installed; pip install helicone")
+            raise ImportError("[WHAT] helicone not installed; pip install helicone\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._helicone = helicone
         self.api_key = api_key
 
@@ -735,7 +735,7 @@ class DSPyAdapter:
     def __init__(self, lm: Any = None):
         dspy = _try_import("dspy")
         if dspy is None:
-            raise ImportError("dspy-ai not installed; pip install dspy-ai")
+            raise ImportError("[WHAT] dspy-ai not installed; pip install dspy-ai\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._dspy = dspy
         self.lm = lm
 
@@ -753,7 +753,7 @@ class InstructorAdapter:
     def __init__(self, client: Any = None):
         instructor = _try_import("instructor")
         if instructor is None:
-            raise ImportError("instructor not installed; pip install instructor")
+            raise ImportError("[WHAT] instructor not installed; pip install instructor\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._instructor = instructor
         self.client = client
 
@@ -775,20 +775,20 @@ class OutlinesAdapter:
     def __init__(self, model: Any = None):
         outlines = _try_import("outlines")
         if outlines is None:
-            raise ImportError("outlines not installed; pip install outlines")
+            raise ImportError("[WHAT] outlines not installed; pip install outlines\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._outlines = outlines
         self.model = model
 
     def regex(self, pattern: str):
         """Build a generator constrained to a regex."""
         if self.model is None:
-            raise ValueError("OutlinesAdapter requires a model")
+            raise ValueError("[WHAT] OutlinesAdapter requires a model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return self._outlines.generate.regex(self.model, pattern)
 
     def json(self, schema: Dict[str, Any]):
         """Build a generator constrained to a JSON schema."""
         if self.model is None:
-            raise ValueError("OutlinesAdapter requires a model")
+            raise ValueError("[WHAT] OutlinesAdapter requires a model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return self._outlines.generate.json(self.model, schema)
 
 
@@ -797,7 +797,7 @@ class LMQLAdapter:
     def __init__(self):
         lmql = _try_import("lmql")
         if lmql is None:
-            raise ImportError("lmql not installed; pip install lmql")
+            raise ImportError("[WHAT] lmql not installed; pip install lmql\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._lmql = lmql
 
     def query(self, query_str: str, **kwargs):

@@ -9,7 +9,7 @@ import numpy as np
 def compress_model(model, precision: str = "float16"):
     """Compresses model float weights to float16 or int8 representation."""
     if precision not in ("float16", "int8"):
-        raise ValueError("precision must be either 'float16' or 'int8'")
+        raise ValueError("[WHAT] precision must be either 'float16' or 'int8'\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     technique = model.technique
     if hasattr(technique, "w") and technique.w is not None:

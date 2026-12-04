@@ -194,7 +194,7 @@ class BaseTokenizer:
         """Encode a batch of strings. If `max_length` is None and `padding` is
         True, pads all sequences to the length of the longest in the batch."""
         if not isinstance(texts, (list, tuple)):
-            raise TypeError("encode_batch expects a list of strings")
+            raise TypeError("[WHAT] encode_batch expects a list of strings\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         all_ids = [
             self.encode(t, add_bos=add_bos, add_eos=add_eos,
                         max_length=None, padding=False, truncation=truncation)

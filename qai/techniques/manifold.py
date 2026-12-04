@@ -24,7 +24,7 @@ class SpectralClustering(Technique):
 
     def forward(self, x):
         if not self._trained or self._last_X is None:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -62,7 +62,7 @@ class FastICA(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -90,7 +90,7 @@ class Isomap(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -118,7 +118,7 @@ class LocallyLinearEmbedding(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:

@@ -454,7 +454,7 @@ class ModelConverter:
                 torch.save(model, path)
             return path
         except ImportError:
-            raise ImportError("torch not installed; pip install torch")
+            raise ImportError("[WHAT] torch not installed; pip install torch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     @staticmethod
     def to_pickle(model: Any, path: str) -> str:
@@ -470,7 +470,7 @@ class ModelConverter:
         try:
             import torch
         except ImportError:
-            raise ImportError("torch not installed for ONNX export")
+            raise ImportError("[WHAT] torch not installed for ONNX export\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         # get the underlying torch model
         torch_model = model
         if hasattr(model, "technique") and hasattr(model.technique, "net"):
@@ -478,7 +478,7 @@ class ModelConverter:
         elif hasattr(model, "technique") and hasattr(model.technique, "_model"):
             torch_model = model.technique._model
         if not isinstance(torch_model, torch.nn.Module):
-            raise ValueError("model doesn't have a torch.nn.Module to export")
+            raise ValueError("[WHAT] model doesn't have a torch.nn.Module to export\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         torch_model.eval()
         dummy = torch.randn(*input_shape)
         torch.onnx.export(torch_model, dummy, path, export_params=True,
@@ -513,7 +513,7 @@ class ModelConverter:
             import torch
             return torch.load(path, map_location="cpu")
         except ImportError:
-            raise ImportError("torch not installed")
+            raise ImportError("[WHAT] torch not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     @staticmethod
     def convert(input_path: str, output_path: str) -> str:

@@ -266,7 +266,7 @@ class NeuralNetwork(Technique):
 
     def forward(self, x):
         if not self._trained or self.net is None:
-            raise RuntimeError("Model must be trained before inference.")
+            raise RuntimeError("[WHAT] Model must be trained before inference.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         x = np.asarray(x, dtype=np.float32)
         single = x.ndim == 1
@@ -294,7 +294,7 @@ class NeuralNetwork(Technique):
         raise NotImplementedError.
         """
         if not self._trained or self.net is None:
-            raise RuntimeError("Model must be trained before predict_proba.")
+            raise RuntimeError("[WHAT] Model must be trained before predict_proba.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if self.task_type != "classification":
             raise NotImplementedError(
                 f"predict_proba() not available for task_type={self.task_type!r}")

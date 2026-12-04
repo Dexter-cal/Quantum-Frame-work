@@ -22,7 +22,7 @@ class IsolationForest(Technique):
     def forward(self, x):
         """Returns 1 for inliers (normal) and -1 for outliers (anomalies)."""
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:
@@ -34,7 +34,7 @@ class IsolationForest(Technique):
     def anomaly_score(self, x):
         """Compute average anomaly score (more negative = more anomalous)."""
         if not self._trained:
-            raise RuntimeError("anomaly_score() requires a fitted model.")
+            raise RuntimeError("[WHAT] anomaly_score() requires a fitted model.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         if x.ndim == 1:
             x = x.reshape(1, -1)

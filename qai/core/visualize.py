@@ -35,7 +35,7 @@ def visualize(model, save_path: str, X=None):
     elif hasattr(technique, "model") and hasattr(technique.model, "cluster_centers_"):
         # K-Means, real cluster assignment + centers plotted together
         if X is None:
-            raise ValueError("K-Means visualize() needs X= (data to show clustered)")
+            raise ValueError("[WHAT] K-Means visualize() needs X= (data to show clustered)\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         X = np.asarray(X, dtype=float)
         labels = technique.forward(X)
         if X.shape[1] >= 2:

@@ -91,13 +91,13 @@ class WeightSurgeon:
             raise KeyError(f"layer '{layer}' not found in donor")
         donor_arr = donor_weights[layer]
         if donor_neuron_idx >= donor_arr.shape[0]:
-            raise IndexError("donor neuron out of range")
+            raise IndexError("[WHAT] donor neuron out of range\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         recipient_weights = self._get_weights()
         if layer not in recipient_weights:
             raise KeyError(f"layer '{layer}' not found in recipient")
         recip_arr = recipient_weights[layer]
         if recipient_neuron_idx >= recip_arr.shape[0]:
-            raise IndexError("recipient neuron out of range")
+            raise IndexError("[WHAT] recipient neuron out of range\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         # shapes must match
         if donor_arr[donor_neuron_idx].shape != recip_arr[recipient_neuron_idx].shape:
             raise ValueError(f"shape mismatch: donor {donor_arr[donor_neuron_idx].shape} vs recipient {recip_arr[recipient_neuron_idx].shape}")

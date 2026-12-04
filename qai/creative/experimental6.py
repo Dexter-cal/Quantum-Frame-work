@@ -264,7 +264,7 @@ class CausalBayesianNet:
                evidence: Optional[Dict[str, int]] = None) -> np.ndarray:
         """Query the marginal probability of target given evidence."""
         if not self.fitted:
-            raise RuntimeError("call fit_cpts() first")
+            raise RuntimeError("[WHAT] call fit_cpts() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         evidence = evidence or {}
         # if target has no parents or all parents are evidence, return CPT row
         target_parents = self.parents[target]

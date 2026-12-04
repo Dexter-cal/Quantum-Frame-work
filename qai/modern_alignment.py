@@ -138,7 +138,7 @@ class KTOTrainer:
                  lr: float = 1e-6):
         _require_torch()
         if not model.technique.is_trained():
-            raise RuntimeError("KTOTrainer requires a trained (SFT) model")
+            raise RuntimeError("[WHAT] KTOTrainer requires a trained (SFT) model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.model = model
         self.ref_model = ref_model if ref_model is not None else _copy_model(model)
         self.beta = beta
@@ -213,7 +213,7 @@ class IPOTrainer:
                  lr: float = 1e-6):
         _require_torch()
         if not model.technique.is_trained():
-            raise RuntimeError("IPOTrainer requires a trained (SFT) model")
+            raise RuntimeError("[WHAT] IPOTrainer requires a trained (SFT) model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.model = model
         self.ref_model = ref_model if ref_model is not None else _copy_model(model)
         self.beta = beta
@@ -278,7 +278,7 @@ class SimPOTrainer:
                  lr: float = 1e-6):
         _require_torch()
         if not model.technique.is_trained():
-            raise RuntimeError("SimPOTrainer requires a trained (SFT) model")
+            raise RuntimeError("[WHAT] SimPOTrainer requires a trained (SFT) model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.model = model
         self.beta = beta
         self.gamma = gamma
@@ -432,7 +432,7 @@ class RLVRTrainer:
                  max_response_len: int = 256, lr: float = 1e-6):
         _require_torch()
         if not model.technique.is_trained():
-            raise RuntimeError("RLVRTrainer requires a trained (SFT) model")
+            raise RuntimeError("[WHAT] RLVRTrainer requires a trained (SFT) model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.model = model
         self.reward_fn = reward_fn
         self.ref_model = ref_model if ref_model is not None else _copy_model(model)

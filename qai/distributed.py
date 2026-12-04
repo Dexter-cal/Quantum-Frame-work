@@ -76,7 +76,7 @@ class RayBackend(_BaseDistBackend):
         ray = _try_import("ray")
         ray_train = _try_import("ray.train")
         if ray is None or ray_train is None:
-            raise ImportError("ray not installed; pip install 'ray[train]'")
+            raise ImportError("[WHAT] ray not installed; pip install 'ray[train]'\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._ray = ray
         self._ray_train = ray_train
         self.num_workers = num_workers
@@ -114,7 +114,7 @@ class TorchDistributedBackend(_BaseDistBackend):
         torch = _try_import("torch")
         torch_dist = _try_import("torch.distributed")
         if torch is None:
-            raise ImportError("torch not installed")
+            raise ImportError("[WHAT] torch not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._torch = torch
         self._dist = torch_dist
         self.backend = backend
@@ -153,7 +153,7 @@ class DeepSpeedBackend(_BaseDistBackend):
         super().__init__(world_size, **kwargs)
         ds = _try_import("deepspeed")
         if ds is None:
-            raise ImportError("deepspeed not installed; pip install deepspeed")
+            raise ImportError("[WHAT] deepspeed not installed; pip install deepspeed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._ds = ds
         self.zero_stage = zero_stage
         self.offload_optimizer = offload_optimizer
@@ -190,7 +190,7 @@ class FSDPBackend(_BaseDistBackend):
         super().__init__(world_size, **kwargs)
         torch = _try_import("torch")
         if torch is None:
-            raise ImportError("torch not installed")
+            raise ImportError("[WHAT] torch not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._torch = torch
 
     def setup(self): pass
@@ -215,7 +215,7 @@ class HorovodBackend(_BaseDistBackend):
         super().__init__(world_size, **kwargs)
         hvd = _try_import("horovod")
         if hvd is None:
-            raise ImportError("horovod not installed; pip install horovod")
+            raise ImportError("[WHAT] horovod not installed; pip install horovod\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._hvd = hvd
 
     def setup(self):

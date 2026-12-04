@@ -52,7 +52,7 @@ class DPO(Technique):
                  epochs: int = 100, **kw):
         super().__init__(beta=beta, lr=lr, epochs=epochs, **kw)
         if not _TORCH:
-            raise ImportError("DPO requires PyTorch")
+            raise ImportError("[WHAT] DPO requires PyTorch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.beta = beta
         self.lr = lr
         self.epochs = epochs
@@ -72,7 +72,7 @@ class DPO(Technique):
     def fit(self, X, y=None):
         """X: dict with 'prompt', 'chosen', 'rejected'."""
         if self.policy is None:
-            raise ValueError("must provide policy_model")
+            raise ValueError("[WHAT] must provide policy_model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if self.ref is None:
             import copy
             self.ref = copy.deepcopy(self.policy)
@@ -124,7 +124,7 @@ class ContrastiveLearning(Technique):
         super().__init__(dim=dim, hidden=hidden, temperature=temperature,
                          lr=lr, epochs=epochs, **kw)
         if not _TORCH:
-            raise ImportError("ContrastiveLearning requires PyTorch")
+            raise ImportError("[WHAT] ContrastiveLearning requires PyTorch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.temperature = temperature
         self.lr = lr
         self.epochs = epochs
@@ -200,7 +200,7 @@ class GRPO(Technique):
                  epochs: int = 50, **kw):
         super().__init__(group_size=group_size, lr=lr, epochs=epochs, **kw)
         if not _TORCH:
-            raise ImportError("GRPO requires PyTorch")
+            raise ImportError("[WHAT] GRPO requires PyTorch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.policy = policy_model
         self.group_size = group_size
         self.lr = lr
@@ -210,7 +210,7 @@ class GRPO(Technique):
     def fit(self, X, y=None):
         """X: dict with 'prompt' and 'rewards' (list of reward scores)."""
         if self.policy is None:
-            raise ValueError("must provide policy_model")
+            raise ValueError("[WHAT] must provide policy_model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         opt = torch.optim.Adam(
             self.policy.parameters() if hasattr(self.policy, "parameters") else [],
             lr=self.lr)

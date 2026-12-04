@@ -291,7 +291,7 @@ class Model:
             The model's prediction(s).
         """
         if not self.technique.is_trained():
-            raise RuntimeError("predict() called before train() -- model has no learned weights yet")
+            raise RuntimeError("[WHAT] predict() called before train() -- model has no learned weights yet\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         # Generative models (GAN, VAE, Diffusion) accept x=None to generate
         # from random noise. Skip all input conversion/validation in that case.

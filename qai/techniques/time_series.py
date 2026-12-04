@@ -40,7 +40,7 @@ class TimeSeriesForecaster(Technique):
 
     def forward(self, x=None, steps=None):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         if x is None or (isinstance(x, (list, np.ndarray)) and len(x) == 0):
             recent_lags = self.series_[-self.lags:]
@@ -71,7 +71,7 @@ class TimeSeriesForecaster(Technique):
 
     def residuals(self):
         if not self._trained:
-            raise RuntimeError("residuals() requires a fitted model.")
+            raise RuntimeError("[WHAT] residuals() requires a fitted model.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         X_lags, y_lags = self._create_lag_features(self.series_)
         preds = self.model.predict(X_lags)
         return y_lags - preds

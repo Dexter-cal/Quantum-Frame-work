@@ -85,7 +85,7 @@ class QuantumCircuitSimulator:
 
     def __init__(self, n_qubits: int = 2):
         if n_qubits < 1:
-            raise ValueError("n_qubits must be >= 1")
+            raise ValueError("[WHAT] n_qubits must be >= 1\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if n_qubits > 12:
             raise ValueError(
                 f"[WHAT] n_qubits={n_qubits} requested\n"

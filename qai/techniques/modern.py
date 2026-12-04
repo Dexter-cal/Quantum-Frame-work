@@ -79,7 +79,7 @@ class XGBoost(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("call fit() first")
+            raise RuntimeError("[WHAT] call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.atleast_2d(x)
         if hasattr(self, "_sklearn_fallback"):
             return self.model.predict(x)[0]
@@ -126,7 +126,7 @@ class LightGBM(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("call fit() first")
+            raise RuntimeError("[WHAT] call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return float(self.model.predict(np.atleast_2d(x))[0])
 
 
@@ -163,7 +163,7 @@ class CatBoost(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("call fit() first")
+            raise RuntimeError("[WHAT] call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return float(self.model.predict(np.atleast_2d(x))[0])
 
 
@@ -634,7 +634,7 @@ class WhisperASR(Technique):
             self.processor = WhisperProcessor.from_pretrained(self.model_name)
             self.model = WhisperForConditionalGeneration.from_pretrained(self.model_name)
         except ImportError:
-            raise ImportError("transformers not installed; pip install transformers")
+            raise ImportError("[WHAT] transformers not installed; pip install transformers\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def fit(self, X, y=None):
         # Whisper is pre-trained; no fit needed
@@ -668,7 +668,7 @@ class Wav2Vec2(Technique):
             self.processor = Wav2Vec2Processor.from_pretrained(self.model_name)
             self.model = Wav2Vec2Model.from_pretrained(self.model_name)
         except ImportError:
-            raise ImportError("transformers not installed")
+            raise ImportError("[WHAT] transformers not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def fit(self, X, y=None):
         self._trained = True
@@ -700,7 +700,7 @@ class HuBERT(Technique):
             self.processor = Wav2Vec2Processor.from_pretrained(self.model_name)
             self.model = HubertModel.from_pretrained(self.model_name)
         except ImportError:
-            raise ImportError("transformers not installed")
+            raise ImportError("[WHAT] transformers not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def fit(self, X, y=None):
         self._trained = True

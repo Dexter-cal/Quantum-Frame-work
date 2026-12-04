@@ -4,7 +4,10 @@ Data preprocessing, scaling, encoding, missing-value handling, and automated cle
 
 from __future__ import annotations
 import numpy as np
-import pandas as pd
+try:
+    import pandas as pd
+except ImportError:
+    pd = None
 from typing import Tuple, Optional, Any, Callable, List, Dict, Union
 
 class StandardScaler:
@@ -468,7 +471,7 @@ class PowerTransformer:
     def transform(self, X: Any) -> np.ndarray:
         X_arr = np.array(X, dtype=float)
         if self.method == "box-cox" and np.any(X_arr <= 0):
-            raise ValueError("Box-Cox requires strictly positive values.")
+            raise ValueError("[WHAT] Box-Cox requires strictly positive values.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from scipy.stats import boxcox, yeojohnson
         out = np.zeros_like(X_arr)
         for col in range(X_arr.shape[1]):
@@ -512,7 +515,7 @@ class RecursiveFeatureElimination:
 
     def transform(self, X: Any) -> np.ndarray:
         if self.support_ is None:
-            raise RuntimeError("RecursiveFeatureElimination is not fitted.")
+            raise RuntimeError("[WHAT] RecursiveFeatureElimination is not fitted.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return np.array(X)[:, self.support_]
 
     def fit_transform(self, X: Any, y: Any) -> np.ndarray:
@@ -538,7 +541,7 @@ class SelectFromModel:
 
     def transform(self, X: Any) -> np.ndarray:
         if self.support_ is None:
-            raise RuntimeError("SelectFromModel is not fitted.")
+            raise RuntimeError("[WHAT] SelectFromModel is not fitted.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return np.array(X)[:, self.support_]
 
     def fit_transform(self, X: Any, y: Any) -> np.ndarray:

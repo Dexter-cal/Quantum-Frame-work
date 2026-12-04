@@ -493,7 +493,7 @@ class ValueIteration(Technique):
 
     def forward(self, s):
         if self.policy is None:
-            raise RuntimeError("Call fit(env) first")
+            raise RuntimeError("[WHAT] Call fit(env) first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return int(self.policy[s])
 
 
@@ -551,7 +551,7 @@ class PolicyIteration(Technique):
 
     def forward(self, s):
         if self.policy is None:
-            raise RuntimeError("Call fit(env) first")
+            raise RuntimeError("[WHAT] Call fit(env) first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return int(self.policy[s])
 
 

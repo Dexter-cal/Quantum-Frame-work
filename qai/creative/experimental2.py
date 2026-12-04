@@ -162,7 +162,7 @@ class SyntheticStudent:
                 max_trials: int = 5) -> Dict[str, Any]:
         """Search student archs; return the smallest that beats threshold."""
         if not _TORCH:
-            raise ImportError("SyntheticStudent requires torch")
+            raise ImportError("[WHAT] SyntheticStudent requires torch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         X_t = torch.as_tensor(X, dtype=torch.float32)
         y_t = torch.as_tensor(y, dtype=torch.float32)
         with torch.no_grad():

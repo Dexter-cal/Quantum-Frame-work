@@ -181,7 +181,7 @@ def make_optimizer(model, optimizer: str = "adamw", lr: float = 3e-4,
     try:
         import torch
     except ImportError:
-        raise ImportError("qai.Trainer requires PyTorch")
+        raise ImportError("[WHAT] qai.Trainer requires PyTorch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     # Get parameters — check technique.parameters(), technique.net.parameters(),
     # and recursively scan technique attributes for nn.Module instances.
@@ -207,12 +207,12 @@ def make_optimizer(model, optimizer: str = "adamw", lr: float = 3e-4,
         params = list(model.parameters())
 
     if not params:
-        raise ValueError("Model has no trainable parameters")
+        raise ValueError("[WHAT] Model has no trainable parameters\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     # Filter out params that don't require grad
     params = [p for p in params if p.requires_grad]
     if not params:
-        raise ValueError("No trainable parameters in model")
+        raise ValueError("[WHAT] No trainable parameters in model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     name = optimizer.lower()
     if name == "adamw":

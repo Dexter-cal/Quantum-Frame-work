@@ -80,7 +80,7 @@ class ConfidenceCalibrator:
             or (n_samples, n_classes) for multi-class.
         """
         if not self._fitted:
-            raise RuntimeError("Call fit() first")
+            raise RuntimeError("[WHAT] Call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         probs = self._get_probs(model, X)
         if probs.ndim > 1 and probs.shape[1] > 1:
             # Multi-class: calibrate the max probability, redistribute

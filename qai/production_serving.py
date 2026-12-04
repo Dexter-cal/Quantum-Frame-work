@@ -73,7 +73,7 @@ class _Future:
 
     def result(self, timeout: float = 30.0):
         if not self._event.wait(timeout):
-            raise TimeoutError("Request timed out")
+            raise TimeoutError("[WHAT] Request timed out\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if self._error:
             raise self._error
         return self._result

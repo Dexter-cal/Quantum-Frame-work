@@ -134,7 +134,7 @@ class ModelVersioner:
             Dict with: version_changed, size_diff, hash_match, params_diff.
         """
         if version_a not in self._index or version_b not in self._index:
-            raise KeyError("One or both versions not found")
+            raise KeyError("[WHAT] One or both versions not found\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         a, b = self._index[version_a], self._index[version_b]
         return {
             "version_a": version_a, "version_b": version_b,

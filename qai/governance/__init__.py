@@ -67,7 +67,7 @@ def weight_distance(model1, model2) -> float:
         if len(w1) != len(w2):
             raise ValueError(f"Weight vector length mismatch: {len(w1)} vs {len(w2)}")
         return float(np.linalg.norm(w1 - w2))
-    raise AttributeError("Both models must have numeric weight vectors ('w') to compute distance")
+    raise AttributeError("[WHAT] Both models must have numeric weight vectors ('w') to compute distance\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
 
 def calibration_curve(y_true, y_prob, n_bins: int = 5):

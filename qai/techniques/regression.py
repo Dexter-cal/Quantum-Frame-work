@@ -56,7 +56,7 @@ class Regression(Technique):
 
     def residuals(self):
         if not self._trained:
-            raise RuntimeError("residuals() requires a trained model")
+            raise RuntimeError("[WHAT] residuals() requires a trained model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         preds = self.forward(self._last_X)
         return self._last_y - preds
 
@@ -76,7 +76,7 @@ class Regression(Technique):
         a real, honest technique-appropriate mechanism, not gradient
         continuation pretending to be something it isn't."""
         if not self._trained:
-            raise RuntimeError("finetune() requires an already-trained model -- call fit() first")
+            raise RuntimeError("[WHAT] finetune() requires an already-trained model -- call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         X_new = np.asarray(X_new, dtype=float)
         y_new = np.asarray(y_new, dtype=float)
 

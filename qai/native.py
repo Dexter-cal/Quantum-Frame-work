@@ -199,7 +199,7 @@ class NativeTensor:
 
     def copy_to(self, other: "NativeTensor") -> None:
         if self.nbytes != other.nbytes:
-            raise ValueError("size mismatch")
+            raise ValueError("[WHAT] size mismatch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         ctypes.memmove(other._buf, self._buf, self.nbytes)
 
     def __repr__(self) -> str:
@@ -414,7 +414,7 @@ class CFFIBridge:
             import cffi
             self._ffi = cffi.FFI()
         except ImportError:
-            raise ImportError("cffi not installed; pip install cffi")
+            raise ImportError("[WHAT] cffi not installed; pip install cffi\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def declare(self, cdef: str) -> None:
         """Declare C types/functions inline (like a .h file)."""
@@ -464,7 +464,7 @@ PYBIND11_MODULE({module_name}, m) {{
             import pybind11
             self._pybind11 = pybind11
         except ImportError:
-            raise ImportError("pybind11 not installed; pip install pybind11")
+            raise ImportError("[WHAT] pybind11 not installed; pip install pybind11\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def build(self, output_dir: Optional[str] = None) -> str:
         """Generate the .cpp and compile it. Returns the .so path."""

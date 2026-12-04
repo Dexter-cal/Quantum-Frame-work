@@ -21,7 +21,7 @@ def _torch_available():
 # crashing at import time on the first qai.build(technique="neural_network").
 if not _torch_available():
     print("SKIP: torch not installed -- test_trainer_and_advanced requires it")
-    sys.exit(0)
+    if not os.environ.get("PYTEST_RUNNING"): sys.exit(0)
 
 print("=" * 70)
 print("TEST 1: Trainer on torch-based model (neural_network)")

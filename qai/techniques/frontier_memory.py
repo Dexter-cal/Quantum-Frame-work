@@ -68,7 +68,7 @@ class ModernHopfield(Technique):
 
     def retrieve(self, x, n_iter: int = 1):
         if self.patterns is None:
-            raise RuntimeError("Call fit(X) first.")
+            raise RuntimeError("[WHAT] Call fit(X) first.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = torch.as_tensor(np.asarray(x, dtype=np.float32))
         if x.dim() == 1:
             x = x.unsqueeze(0)
@@ -80,7 +80,7 @@ class ModernHopfield(Technique):
 
     def energy(self, x):
         if self.patterns is None:
-            raise RuntimeError("Call fit(X) first.")
+            raise RuntimeError("[WHAT] Call fit(X) first.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = torch.as_tensor(np.asarray(x, dtype=np.float32))
         if x.dim() == 1:
             x = x.unsqueeze(0)

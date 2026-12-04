@@ -392,7 +392,7 @@ class QATTrainer:
     def __init__(self, model, quantization: str = "int8",
                  lr: float = 1e-5, bits: Optional[int] = None):
         if not _TORCH:
-            raise ImportError("QAT requires PyTorch")
+            raise ImportError("[WHAT] QAT requires PyTorch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.model = model
         self.quantization = quantization
         self.bits = bits or (8 if quantization == "int8" else 4)

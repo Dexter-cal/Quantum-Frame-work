@@ -27,7 +27,10 @@ from collections import defaultdict, OrderedDict
 from typing import Any, Callable, Dict, Iterator, List, Optional, Tuple, Union
 
 import numpy as np
-import pandas as pd
+try:
+    import pandas as pd
+except ImportError:
+    pd = None
 
 # Optional wrappers — fall back to pure-Python if missing
 try:

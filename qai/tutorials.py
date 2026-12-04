@@ -338,7 +338,10 @@ print("verify:", al.verify())
 
 ## 3. Edge deployment (quantization + pruning)
 ```python
-import torch.nn as nn
+try:
+    import torch.nn as nn
+except ImportError:
+    nn = None
 model = nn.Sequential(nn.Linear(4, 8), nn.Linear(8, 1))
 qp = qai.QuantizationPipeline(model, calibration_data=np.random.randn(5, 4).astype(np.float32))
 print(qp.quantize_weights())

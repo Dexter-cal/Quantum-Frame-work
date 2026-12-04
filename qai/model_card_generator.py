@@ -1209,7 +1209,7 @@ class ModelCardExtractor:
                 if hasattr(out, "detach"):
                     out = out.detach().cpu().numpy()
                 return np.asarray(out)
-        raise RuntimeError("model has no predict()/forward() and is not a torch module")
+        raise RuntimeError("[WHAT] model has no predict()/forward() and is not a torch module\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     @staticmethod
     def _looks_like_sklearn(m: Any) -> bool:

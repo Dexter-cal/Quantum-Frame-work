@@ -349,7 +349,7 @@ class Mamba(Technique):
         n_classes = None
         if self.task_type == "classification":
             if y is None:
-                raise ValueError("classification requires y")
+                raise ValueError("[WHAT] classification requires y\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
             y_arr = np.asarray(y)
             if y_arr.dtype.kind in ("U", "S", "O"):
                 self.classes_ = np.unique(y_arr)
@@ -377,7 +377,7 @@ class Mamba(Technique):
         for item in X:
             if isinstance(item, str):
                 if tokenizer is None:
-                    raise ValueError("String input but no tokenizer")
+                    raise ValueError("[WHAT] String input but no tokenizer\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
                 ids = tokenizer.encode(item)
                 arr = np.asarray(ids, dtype=np.int64)
             else:
@@ -427,7 +427,7 @@ class Mamba(Technique):
                 if len(chunk) < 2: continue
                 examples.append((chunk[:-1], chunk[1:]))
         if not examples:
-            raise ValueError("Need sequences of length >= 2")
+            raise ValueError("[WHAT] Need sequences of length >= 2\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         opt = torch.optim.AdamW(self.net.parameters(), lr=self.lr, weight_decay=self.weight_decay)
         total = max(1, (len(examples) // self.batch_size + 1) * self.epochs)
         sched = torch.optim.lr_scheduler.LambdaLR(opt, lambda s: self._lr_lambda(s, total))
@@ -492,11 +492,11 @@ class Mamba(Technique):
 
     def generate(self, prompt, max_new_tokens=50, tokenizer=None, temperature=0.0, seed=None):
         if self.task_type != "generation":
-            raise RuntimeError("generate() requires task_type='generation'")
+            raise RuntimeError("[WHAT] generate() requires task_type='generation'\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if not self._trained: raise RuntimeError("generate() before train()")
         tok = tokenizer or self.tokenizer
         if tok is None and isinstance(prompt, str):
-            raise ValueError("No tokenizer")
+            raise ValueError("[WHAT] No tokenizer\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         prompt_ids = tok.encode(prompt) if isinstance(prompt, str) else list(prompt)
         prompt_ids = prompt_ids[:self.max_seq_len - 1]
         if seed is not None:

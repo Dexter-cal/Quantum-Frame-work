@@ -40,7 +40,7 @@ class SVM(Technique):
         if self.model.kernel == "linear":
             w = self.model.coef_[0]
             return float(2 / np.linalg.norm(w))
-        raise NotImplementedError("margin_width() is exact only for a linear kernel")
+        raise NotImplementedError("[WHAT] margin_width() is exact only for a linear kernel\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def accuracy(self) -> float:
         preds = self.forward(self._last_X)

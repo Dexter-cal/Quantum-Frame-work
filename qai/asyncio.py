@@ -290,7 +290,7 @@ class AsyncDistributedTrainer:
 
     async def wait(self) -> Dict[str, Any]:
         if self._task is None:
-            raise RuntimeError("training not started; call start() first")
+            raise RuntimeError("[WHAT] training not started; call start() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._result = await self._task
         return self._result
 

@@ -500,7 +500,7 @@ def get_technique(name: str) -> Type[Technique]:
 def register_technique(name: str, cls: Type[Technique]) -> None:
     """Register a custom technique dynamically into qai."""
     if not issubclass(cls, Technique):
-        raise TypeError("Custom techniques must inherit from qai.techniques.Technique")
+        raise TypeError("[WHAT] Custom techniques must inherit from qai.techniques.Technique\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     _REGISTRY[name] = cls
 
 __all__ = [

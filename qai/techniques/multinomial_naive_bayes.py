@@ -18,7 +18,7 @@ class MultinomialNaiveBayes(Technique):
     def fit(self, X, y):
         X = np.asarray(X, dtype=float)
         if (X < 0).any():
-            raise ValueError("MultinomialNaiveBayes requires non-negative feature counts (X >= 0)")
+            raise ValueError("[WHAT] MultinomialNaiveBayes requires non-negative feature counts (X >= 0)\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.model.fit(X, y)
         self._trained = True
         self._last_X, self._last_y = X, np.asarray(y)
@@ -26,7 +26,7 @@ class MultinomialNaiveBayes(Technique):
 
     def forward(self, x):
         if not self._trained:
-            raise RuntimeError("Model must be fitted before predict/forward.")
+            raise RuntimeError("[WHAT] Model must be fitted before predict/forward.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=float)
         single = x.ndim == 1
         if single:

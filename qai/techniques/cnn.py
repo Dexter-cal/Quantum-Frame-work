@@ -647,7 +647,7 @@ class CNN(Technique):
         """Internal training loop."""
         N = X.shape[0]
         if N == 0:
-            raise ValueError("Cannot train on empty dataset")
+            raise ValueError("[WHAT] Cannot train on empty dataset\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         optimizer = torch.optim.AdamW(
             self.net.parameters(),
@@ -765,7 +765,7 @@ class CNN(Technique):
         head, freeze the conv base, then train the new head on your data.
         """
         if self.net is None:
-            raise RuntimeError("Model not built yet — call fit() first")
+            raise RuntimeError("[WHAT] Model not built yet — call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         last_conv_channels = self.conv_channels[-1]
         self.net.classifier = nn.Sequential(
             nn.Flatten(),
@@ -882,7 +882,7 @@ class CNN(Technique):
             For a batch: (N, C, H', W') array.
         """
         if not self._trained or self.net is None:
-            raise RuntimeError("CNN.extract_features() called before train()")
+            raise RuntimeError("[WHAT] CNN.extract_features() called before train()\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         single = False
         if isinstance(x, np.ndarray) and x.ndim == 2:

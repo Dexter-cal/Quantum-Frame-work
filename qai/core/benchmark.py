@@ -11,7 +11,7 @@ import numpy as np
 def benchmark(techniques: List[str], X, y=None, k: int = 3, verbose: bool = False) -> Dict[str, Any]:
     """Sweeps multiple techniques across X, y and returns comparative metrics."""
     if not techniques:
-        raise ValueError("techniques must be a non-empty list of technique names")
+        raise ValueError("[WHAT] techniques must be a non-empty list of technique names\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     X = np.asarray(X)
     if y is not None:

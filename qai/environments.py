@@ -228,7 +228,7 @@ class BanditEnv(Environment):
 
     def step(self, action: int):
         if self._means is None:
-            raise RuntimeError("Call reset() before step()")
+            raise RuntimeError("[WHAT] Call reset() before step()\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if not (0 <= action < self.k):
             raise ValueError(f"action {action} out of range [0, {self.k})")
         reward = float(self._means[action] + self.rng.normal(0, self.sigma))
@@ -458,7 +458,7 @@ class PuzzleWorld(Environment):
 
     def available_actions(self):
         if self.current_puzzle is None:
-            raise RuntimeError("Call reset() before available_actions()")
+            raise RuntimeError("[WHAT] Call reset() before available_actions()\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return list(self.current_puzzle.ACTIONS)
 
     def done(self):

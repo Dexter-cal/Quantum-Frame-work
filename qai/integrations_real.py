@@ -51,7 +51,7 @@ class HuggingFaceModel:
 
     def load(self) -> "HuggingFaceModel":
         if not self.is_available():
-            raise ImportError("transformers not installed; pip install transformers")
+            raise ImportError("[WHAT] transformers not installed; pip install transformers\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         try:
             from transformers import AutoTokenizer, AutoModelForSequenceClassification
             self.tokenizer = AutoTokenizer.from_pretrained(self.model_name)
@@ -65,7 +65,7 @@ class HuggingFaceModel:
         if self.model is None or self.tokenizer is None:
             self.load()
         if not self.torch:
-            raise ImportError("torch not installed")
+            raise ImportError("[WHAT] torch not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         inputs = self.tokenizer(text, return_tensors="pt", truncation=True, max_length=512)
         with self.torch.no_grad():
             outputs = self.model(**inputs)
@@ -79,7 +79,7 @@ class HuggingFaceModel:
         if self.model is None or self.tokenizer is None:
             self.load()
         if not self.torch:
-            raise ImportError("torch not installed")
+            raise ImportError("[WHAT] torch not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         inputs = self.tokenizer(text, return_tensors="pt", truncation=True, max_length=512)
         with self.torch.no_grad():
             outputs = self.model(**inputs, output_hidden_states=True)
@@ -104,7 +104,7 @@ class HuggingFaceDataset:
 
     def load(self) -> "HuggingFaceDataset":
         if not self.is_available():
-            raise ImportError("datasets not installed; pip install datasets")
+            raise ImportError("[WHAT] datasets not installed; pip install datasets\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.dataset = self.datasets.load_dataset(self.dataset_name, split=self.split)
         return self
 
@@ -163,7 +163,7 @@ class RealFAISSIndex:
         this class's contract has always been "real faiss or nothing".
         """
         if not self.is_available():
-            raise ImportError("faiss not installed; pip install faiss-cpu")
+            raise ImportError("[WHAT] faiss not installed; pip install faiss-cpu\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return self
 
     def add(self, ids: List[str], vectors: np.ndarray) -> None:
@@ -195,7 +195,7 @@ class SentenceTransformerEmbedder:
 
     def load(self) -> "SentenceTransformerEmbedder":
         if not self.is_available():
-            raise ImportError("sentence-transformers not installed; pip install sentence-transformers")
+            raise ImportError("[WHAT] sentence-transformers not installed; pip install sentence-transformers\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.model = self.st.SentenceTransformer(self.model_name)
         return self
 
@@ -220,7 +220,7 @@ class SpacyNLP:
 
     def load(self) -> "SpacyNLP":
         if not self.is_available():
-            raise ImportError("spacy not installed; pip install spacy && python -m spacy download en_core_web_sm")
+            raise ImportError("[WHAT] spacy not installed; pip install spacy && python -m spacy download en_core_web_sm\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.nlp = self.spacy.load(self.model_name)
         return self
 
@@ -262,7 +262,7 @@ class SklearnPipeline:
 
     def build(self) -> "SklearnPipeline":
         if not self.is_available():
-            raise ImportError("scikit-learn not installed; pip install scikit-learn")
+            raise ImportError("[WHAT] scikit-learn not installed; pip install scikit-learn\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from sklearn.pipeline import Pipeline
         self.pipeline = Pipeline(self.steps)
         return self
@@ -275,12 +275,12 @@ class SklearnPipeline:
 
     def predict(self, X: np.ndarray) -> np.ndarray:
         if self.pipeline is None:
-            raise RuntimeError("call fit() first")
+            raise RuntimeError("[WHAT] call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return self.pipeline.predict(X)
 
     def score(self, X: np.ndarray, y: np.ndarray) -> float:
         if self.pipeline is None:
-            raise RuntimeError("call fit() first")
+            raise RuntimeError("[WHAT] call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return float(self.pipeline.score(X, y))
 
 

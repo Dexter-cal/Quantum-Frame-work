@@ -112,7 +112,7 @@ class VLLMBackend(_BaseBackend):
         super().__init__(model, **kwargs)
         vllm = _try_import("vllm")
         if vllm is None:
-            raise ImportError("vllm not installed; pip install vllm")
+            raise ImportError("[WHAT] vllm not installed; pip install vllm\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self._vllm = vllm
         self.llm = vllm.LLM(model=model, tensor_parallel_size=tensor_parallel_size,
                               gpu_memory_utilization=gpu_memory_utilization, **kwargs)
@@ -142,7 +142,7 @@ class SGLangBackend(_BaseBackend):
         super().__init__(model, **kwargs)
         sglang = _try_import("sglang")
         if sglang is None:
-            raise ImportError("sglang not installed; pip install sglang")
+            raise ImportError("[WHAT] sglang not installed; pip install sglang\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.engine = sglang.Engine(model_path=model, **kwargs)
 
     def generate(self, request: GenerationRequest) -> GenerationResponse:
@@ -165,7 +165,7 @@ class TGIBackend(_BaseBackend):
         super().__init__(model, **kwargs)
         client = _try_import("huggingface_hub")
         if client is None:
-            raise ImportError("huggingface_hub not installed")
+            raise ImportError("[WHAT] huggingface_hub not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         # TGI is typically run as a server; we connect via the inference client
         from huggingface_hub import InferenceClient
         self.client = InferenceClient(url or f"http://localhost:8080")
@@ -188,7 +188,7 @@ class OllamaBackend(_BaseBackend):
         super().__init__(model, **kwargs)
         ollama = _try_import("ollama")
         if ollama is None:
-            raise ImportError("ollama not installed; pip install ollama")
+            raise ImportError("[WHAT] ollama not installed; pip install ollama\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.client = ollama.Client(host=host)
 
     def generate(self, request: GenerationRequest) -> GenerationResponse:
@@ -222,7 +222,7 @@ class LlamaCppBackend(_BaseBackend):
         super().__init__(model, **kwargs)
         lcp = _try_import("llama_cpp")
         if lcp is None:
-            raise ImportError("llama-cpp-python not installed; pip install llama-cpp-python")
+            raise ImportError("[WHAT] llama-cpp-python not installed; pip install llama-cpp-python\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.llm = lcp.Llama(model_path=model, n_ctx=n_ctx, n_threads=n_threads, **kwargs)
 
     def generate(self, request: GenerationRequest) -> GenerationResponse:
@@ -244,7 +244,7 @@ class MLXBackend(_BaseBackend):
         super().__init__(model, **kwargs)
         mlx = _try_import("mlx_lm")
         if mlx is None:
-            raise ImportError("mlx-lm not installed; pip install mlx-lm")
+            raise ImportError("[WHAT] mlx-lm not installed; pip install mlx-lm\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.model_obj, self.tokenizer = mlx.load(model)
 
     def generate(self, request: GenerationRequest) -> GenerationResponse:
@@ -265,7 +265,7 @@ class LocalAIBackend(_BaseBackend):
         super().__init__(model, **kwargs)
         openai = _try_import("openai")
         if openai is None:
-            raise ImportError("openai not installed; pip install openai")
+            raise ImportError("[WHAT] openai not installed; pip install openai\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.client = openai.OpenAI(base_url=base_url, api_key="not-needed")
 
     def generate(self, request: GenerationRequest) -> GenerationResponse:
@@ -287,7 +287,7 @@ class TensorRTLLMBackend(_BaseBackend):
         super().__init__(model, **kwargs)
         trt = _try_import("tensorrt_llm")
         if trt is None:
-            raise ImportError("tensorrt-llm not installed")
+            raise ImportError("[WHAT] tensorrt-llm not installed\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         # TensorRT-LLM requires pre-built engines; here we just open a session
         self.session = trt.runtime.Session.from_dir(model)
 
@@ -307,7 +307,7 @@ class LMDeployBackend(_BaseBackend):
         super().__init__(model, **kwargs)
         lmd = _try_import("lmdeploy")
         if lmd is None:
-            raise ImportError("lmdeploy not installed; pip install lmdeploy")
+            raise ImportError("[WHAT] lmdeploy not installed; pip install lmdeploy\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         self.pipe = lmd.pipeline(model)
 
     def generate(self, request: GenerationRequest) -> GenerationResponse:
@@ -399,7 +399,7 @@ class LLMRouter:
         req = GenerationRequest(prompt=prompt, **kwargs)
         client = self.route(req)
         if client is None:
-            raise RuntimeError("No backends registered")
+            raise RuntimeError("[WHAT] No backends registered\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return client.generate(prompt, **kwargs)
 
 
@@ -421,7 +421,7 @@ class OpenAIShim:
     def _build_app(self):
         flask = _try_import("flask")
         if flask is None:
-            raise ImportError("flask not installed; pip install flask")
+            raise ImportError("[WHAT] flask not installed; pip install flask\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         app = flask.Flask(__name__)
 
         @app.route("/v1/chat/completions", methods=["POST"])

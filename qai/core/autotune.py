@@ -232,7 +232,7 @@ class AutoTuner:
     def best_model(self, X, y):
         """Train a fresh model with the best params/technique on full X, y."""
         if self.best_technique_ is None:
-            raise RuntimeError("AutoTuner must be fitted before retrieving the best model")
+            raise RuntimeError("[WHAT] AutoTuner must be fitted before retrieving the best model\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from .model import build
         model = build(type=self.best_technique_, **(self.best_params_ or {}))
         model.train(X, y, verbose=False)

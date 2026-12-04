@@ -607,7 +607,7 @@ class DatabaseConnector:
                                      password=password, port=port)
             return DatabaseConnection(conn, "postgres")
         except ImportError:
-            raise ImportError("pip install psycopg2")
+            raise ImportError("[WHAT] pip install psycopg2\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     @staticmethod
     def mysql(host: str, database: str, user: str, password: str,
@@ -619,7 +619,7 @@ class DatabaseConnector:
                                     password=password, port=port)
             return DatabaseConnection(conn, "mysql")
         except ImportError:
-            raise ImportError("pip install pymysql")
+            raise ImportError("[WHAT] pip install pymysql\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     @staticmethod
     def mongodb(uri: str, database: str) -> "DatabaseConnection":
@@ -629,7 +629,7 @@ class DatabaseConnector:
             client = MongoClient(uri)
             return DatabaseConnection(client[database], "mongodb")
         except ImportError:
-            raise ImportError("pip install pymongo")
+            raise ImportError("[WHAT] pip install pymongo\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
 
 class DatabaseConnection:

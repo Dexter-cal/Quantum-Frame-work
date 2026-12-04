@@ -188,7 +188,7 @@ class SparseAutoencoder(nn.Module if _TORCH else object):
     def __init__(self, d_model: int = 64, n_features: int = 256,
                  l1_coef: float = 1e-3, lr: float = 1e-3):
         if not _TORCH:
-            raise ImportError("SparseAutoencoder requires PyTorch")
+            raise ImportError("[WHAT] SparseAutoencoder requires PyTorch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         super().__init__()
         self.encoder = nn.Linear(d_model, n_features)
         self.decoder = nn.Linear(n_features, d_model)

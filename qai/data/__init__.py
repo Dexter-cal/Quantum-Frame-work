@@ -8,7 +8,10 @@ import json
 import re
 import copy
 import numpy as np
-import pandas as pd
+try:
+    import pandas as pd
+except ImportError:
+    pd = None
 from typing import Dict, Any, List, Tuple, Callable, Optional, Union
 
 __all__ = []

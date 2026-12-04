@@ -68,7 +68,7 @@ class ModelMerger:
             A new qai Model with merged weights.
         """
         if len(models) < 2:
-            raise ValueError("Need at least 2 models to merge")
+            raise ValueError("[WHAT] Need at least 2 models to merge\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         # Verify same technique
         technique_names = [m.technique_name for m in models]
@@ -126,7 +126,7 @@ class ModelMerger:
         if hasattr(technique, "net") and technique.net is not None and _TORCH:
             return {k: v.detach().cpu().numpy().copy()
                     for k, v in technique.net.state_dict().items()}
-        raise ValueError("Cannot extract weights from technique")
+        raise ValueError("[WHAT] Cannot extract weights from technique\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def _load_weights(self, technique, weights: Dict[str, np.ndarray]):
         """Load weights into a technique."""
@@ -309,7 +309,7 @@ class StatefulSession:
     def generate_response(self, session_id: str, **kwargs) -> str:
         """Generate a response using the model and session context."""
         if self.model is None:
-            raise RuntimeError("No model attached to session")
+            raise RuntimeError("[WHAT] No model attached to session\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         context = self.get_context(session_id)
         # Build a prompt from context
         prompt = "\n".join(f"{m['role']}: {m['content']}" for m in context[-5:])

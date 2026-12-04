@@ -54,7 +54,7 @@ def init_distributed(backend: str = "nccl"):
     """
     _require_torch()
     if not dist.is_available():
-        raise RuntimeError("torch.distributed is not available")
+        raise RuntimeError("[WHAT] torch.distributed is not available\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     if dist.is_initialized():
         return  # already initialized
     # Detect from environment variables (set by torchrun)

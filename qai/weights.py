@@ -429,9 +429,9 @@ def edit_weights(path: str, layer: str,
 
     # validate: check for NaN/Inf
     if np.isnan(arr).any():
-        raise ValueError("edit produced NaN values — aborting (weights not saved)")
+        raise ValueError("[WHAT] edit produced NaN values — aborting (weights not saved)\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     if np.isinf(arr).any():
-        raise ValueError("edit produced Inf values — aborting (weights not saved)")
+        raise ValueError("[WHAT] edit produced Inf values — aborting (weights not saved)\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     weights[layer] = arr
     new_stats = {"mean": float(arr.mean()), "std": float(arr.std()),

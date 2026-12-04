@@ -126,15 +126,15 @@ def _compress_with(data: bytes, algo: int) -> bytes:
         return zlib.compress(data, 9)
     if algo == BZ2:
         if not _HAS_BZ2:
-            raise RuntimeError("bz2 not available")
+            raise RuntimeError("[WHAT] bz2 not available\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return bz2.compress(data, 9)
     if algo == LZMA:
         if not _HAS_LZMA:
-            raise RuntimeError("lzma not available")
+            raise RuntimeError("[WHAT] lzma not available\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return lzma.compress(data, preset=9 | lzma.PRESET_EXTREME)
     if algo == ZSTD:
         if not _HAS_ZSTD:
-            raise RuntimeError("zstd not available -- pip install zstandard")
+            raise RuntimeError("[WHAT] zstd not available -- pip install zstandard\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         # zstandard API
         if hasattr(_zstd_mod, 'ZstdCompressor'):
             return _zstd_mod.ZstdCompressor(level=19).compress(data)
@@ -142,7 +142,7 @@ def _compress_with(data: bytes, algo: int) -> bytes:
         return _zstd_mod.compress(data, 19)
     if algo == BROTLI:
         if not _HAS_BROTLI:
-            raise RuntimeError("brotli not available -- pip install brotli")
+            raise RuntimeError("[WHAT] brotli not available -- pip install brotli\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return _brotli_mod.compress(data, quality=11)
     raise ValueError(f"Unknown algorithm id: {algo}")
 
@@ -375,7 +375,7 @@ class MetaCompressor:
     def decompress(self, data: bytes) -> bytes:
         """Decompress data produced by .compress()."""
         if len(data) < 1:
-            raise ValueError("empty compressed data")
+            raise ValueError("[WHAT] empty compressed data\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         algo = data[0]
         payload = data[1:]
         return _decompress_with(payload, algo)

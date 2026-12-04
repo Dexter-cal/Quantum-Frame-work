@@ -182,7 +182,7 @@ class ModelTherapist:
     def prescribe(self) -> List[Dict[str, Any]]:
         """Recommend treatments based on assessment."""
         if not self.assessment:
-            raise RuntimeError("Call diagnose() first")
+            raise RuntimeError("[WHAT] Call diagnose() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         prescriptions = []
         for issue, diag in self.assessment.items():
             if not isinstance(diag, dict) or diag.get("score", 1.0) > 0.7:
@@ -257,7 +257,7 @@ class DataArchaeologist:
         recovered input may resemble a real training example.
         """
         if not _TORCH:
-            raise ImportError("gradient_inversion requires torch")
+            raise ImportError("[WHAT] gradient_inversion requires torch\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = torch.randn(*input_shape, requires_grad=True)
         opt = torch.optim.Adam([x], lr=lr)
         for step in range(n_steps):

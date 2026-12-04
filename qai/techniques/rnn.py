@@ -574,7 +574,7 @@ class _RNNTechniqueBase(Technique):
                 examples.append((chunk[:-1], chunk[1:]))
 
         if not examples:
-            raise ValueError("No training examples generated (need sequences of length >= 2)")
+            raise ValueError("[WHAT] No training examples generated (need sequences of length >= 2)\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         optimizer = torch.optim.AdamW(self.net.parameters(), lr=self.lr, weight_decay=self.weight_decay)
         total_steps = max(1, (len(examples) // self.batch_size + 1) * self.epochs)
@@ -672,7 +672,7 @@ class _RNNTechniqueBase(Technique):
     def _coerce_input(self, x) -> np.ndarray:
         if isinstance(x, str):
             if self.tokenizer is None:
-                raise ValueError("String input but no tokenizer — pass tokenizer= to fit()")
+                raise ValueError("[WHAT] String input but no tokenizer — pass tokenizer= to fit()\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
             return np.asarray(self.tokenizer.encode(x), dtype=np.int64)
         return np.asarray(x, dtype=np.int64)
 
@@ -690,13 +690,13 @@ class _RNNTechniqueBase(Technique):
         Transformer, but the hidden state itself serves the same role).
         """
         if self.task_type != "generation":
-            raise RuntimeError("generate() requires task_type='generation'")
+            raise RuntimeError("[WHAT] generate() requires task_type='generation'\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if not self._trained or self.net is None:
-            raise RuntimeError("generate() called before train()")
+            raise RuntimeError("[WHAT] generate() called before train()\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         tok = tokenizer or self.tokenizer
         if tok is None and isinstance(prompt, str):
-            raise ValueError("String prompt but no tokenizer")
+            raise ValueError("[WHAT] String prompt but no tokenizer\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
         if isinstance(prompt, str):
             prompt_ids = tok.encode(prompt)
@@ -933,7 +933,7 @@ class Seq2Seq(Technique):
     def _encode(self, x, tokenizer) -> List[int]:
         if isinstance(x, str):
             if tokenizer is None:
-                raise ValueError("String input but no tokenizer")
+                raise ValueError("[WHAT] String input but no tokenizer\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
             return list(tokenizer.encode(x))
         return list(x)
 
@@ -1002,7 +1002,7 @@ class Seq2Seq(Technique):
             List of output token IDs.
         """
         if not self._trained or self.net is None:
-            raise RuntimeError("seq2seq.predict() called before train()")
+            raise RuntimeError("[WHAT] seq2seq.predict() called before train()\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         src_ids = self._encode(x, self.tokenizer)
         if not src_ids:
             src_ids = [0]

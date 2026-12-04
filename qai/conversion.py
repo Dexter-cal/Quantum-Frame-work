@@ -1484,7 +1484,7 @@ class TensorRTModel:
         for _name, is_input, shape, _dt in self._bindings:
             if is_input:
                 return shape
-        raise RuntimeError("engine has no input bindings")
+        raise RuntimeError("[WHAT] engine has no input bindings\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     def _allocate_buffers(self):
         """Allocate device memory sized to the current context binding shapes."""
@@ -1881,7 +1881,7 @@ def _run_converted_file(path: str, fmt: str, sample_input: Any,
             return _flatten_to_vector(loaded.predict(sample_input))
         if hasattr(loaded, "forward"):
             return _flatten_to_vector(loaded.forward(sample_input))
-        raise RuntimeError("Loaded pickle/qmodel has no predict() or forward()")
+        raise RuntimeError("[WHAT] Loaded pickle/qmodel has no predict() or forward()\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
 
     if fmt == "onnx":
         try:
@@ -1902,7 +1902,7 @@ def _run_converted_file(path: str, fmt: str, sample_input: Any,
         try:
             import torch
         except ImportError:
-            raise RuntimeError("torch not installed; cannot run TorchScript inference")
+            raise RuntimeError("[WHAT] torch not installed; cannot run TorchScript inference\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         if loaded is None:
             loaded = torch.jit.load(path, map_location="cpu")
         loaded.eval()

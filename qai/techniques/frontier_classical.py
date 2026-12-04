@@ -272,7 +272,7 @@ class EchoStateNetwork(Technique):
     def forward(self, x):
         s = self._update(x)
         if self.W_out is None:
-            raise RuntimeError("Call fit() first")
+            raise RuntimeError("[WHAT] Call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         return self.W_out @ s
 
 
@@ -327,7 +327,7 @@ class ExtremeLearningMachine(Technique):
 
     def forward(self, x):
         if self.beta is None:
-            raise RuntimeError("Call fit() first")
+            raise RuntimeError("[WHAT] Call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x = np.asarray(x, dtype=np.float32)
         if x.ndim == 1:
             x = x[None, :]

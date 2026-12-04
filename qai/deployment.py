@@ -52,7 +52,11 @@ import qai
 # Load the model
 model = qai.load_model_file("model.qmodel")
 
-from flask import Flask, request, jsonify
+try:
+    from flask import Flask, request, jsonify
+    _FLASK = True
+except ImportError:
+    _FLASK = False
 app = Flask(__name__)
 
 @app.route("/predict", methods=["POST"])
@@ -518,7 +522,7 @@ class ABTestRouter:
     def predict(self, x: Any) -> Dict[str, Any]:
         """Route prediction to a variant based on weights."""
         if not self.variants:
-            raise RuntimeError("no variants registered")
+            raise RuntimeError("[WHAT] no variants registered\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         # weighted random selection
         names = list(self.variants.keys())
         weights = [self.variants[n]["weight"] for n in names]

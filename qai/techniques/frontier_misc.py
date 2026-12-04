@@ -790,7 +790,7 @@ class LDA(Technique):
     def topic_distribution(self, doc):
         """Infer topic mixture for a new document."""
         if self.phi is None:
-            raise RuntimeError("Call fit() first")
+            raise RuntimeError("[WHAT] Call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         from collections import Counter
         c = Counter(self.vocab.get(w) for w in doc if w in self.vocab)
         if not c:

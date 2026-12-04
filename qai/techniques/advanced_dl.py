@@ -246,7 +246,7 @@ class MixtureOfExperts(Technique):
 
     def fit(self, X, y=None, **kw):
         if y is None:
-            raise ValueError("MoE.fit() requires y (supervised)")
+            raise ValueError("[WHAT] MoE.fit() requires y (supervised)\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         X_arr = np.asarray(X, dtype=np.float32)
         if X_arr.ndim == 1: X_arr = X_arr.reshape(1, -1)
 
@@ -319,7 +319,7 @@ class MixtureOfExperts(Technique):
 
     def forward(self, x, **kw):
         if not self._trained or self.net is None:
-            raise RuntimeError("MoE.predict() before train()")
+            raise RuntimeError("[WHAT] MoE.predict() before train()\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         x_arr = np.asarray(x, dtype=np.float32)
         single = x_arr.ndim == 1
         if single: x_arr = x_arr.reshape(1, -1)
@@ -666,7 +666,7 @@ class GNN(Technique):
 
     def forward(self, x, adj_matrix=None, **kw):
         if not self._trained or self.net is None:
-            raise RuntimeError("GNN.predict() before train()")
+            raise RuntimeError("[WHAT] GNN.predict() before train()\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         # Accept `adj` as an alias for `adj_matrix` (consistency with fit()).
         if adj_matrix is None and "adj" in kw:
             adj_matrix = kw.pop("adj")
@@ -721,7 +721,7 @@ class GNN(Technique):
         Returns: (n_pairs,) array of edge probabilities (0-1)
         """
         if not self._trained or self.net is None:
-            raise RuntimeError("GNN.predict_edges() before train()")
+            raise RuntimeError("[WHAT] GNN.predict_edges() before train()\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         embeddings = self.forward(x, adj_matrix=adj_matrix)
         pairs = np.asarray(node_pairs)
         src_emb = embeddings[pairs[:, 0]]

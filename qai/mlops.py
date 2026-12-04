@@ -302,7 +302,7 @@ class MLOpsPipeline:
             Registry entry dict (or string path on failure)
         """
         if self.current_model is None:
-            raise ValueError("No current model — call train() first")
+            raise ValueError("[WHAT] No current model — call train() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         try:
             import qai
             registry = qai.ModelRegistry(self.registry_dir)
@@ -341,7 +341,7 @@ class MLOpsPipeline:
             Path to the quantized model, or None on failure.
         """
         if self.current_model is None:
-            raise ValueError("No current model — call train() first")
+            raise ValueError("[WHAT] No current model — call train() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         try:
             import qai
             if method == "int8":
@@ -350,7 +350,7 @@ class MLOpsPipeline:
                 qai.quantize_to_int4(self.current_model, quant_type="nf4")
             elif method == "static":
                 if calibration_data is None:
-                    raise ValueError("static quantization requires calibration_data")
+                    raise ValueError("[WHAT] static quantization requires calibration_data\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
                 qai.quantize_static(self.current_model, calibration_data)
             # Save quantized model
             if self.current_run is not None:
@@ -378,7 +378,7 @@ class MLOpsPipeline:
             enable_streaming: if True, support /generate (SSE)
         """
         if self.current_model is None:
-            raise ValueError("No current model — call train() first")
+            raise ValueError("[WHAT] No current model — call train() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         try:
             import qai
             self._server = qai.ProductionServer(

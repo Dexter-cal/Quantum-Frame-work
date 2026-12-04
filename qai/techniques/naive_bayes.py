@@ -65,7 +65,7 @@ class NaiveBayes(Technique):
         novel, never-declared class after the fact. That constraint was
         discovered by actually testing this, not assumed in advance."""
         if not self._trained:
-            raise RuntimeError("finetune() requires an already-trained model -- call fit() first")
+            raise RuntimeError("[WHAT] finetune() requires an already-trained model -- call fit() first\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         X_new = np.asarray(X_new, dtype=float)
         self.model.partial_fit(X_new, y_new)
         self._last_X = np.vstack([self._last_X, X_new])

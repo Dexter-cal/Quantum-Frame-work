@@ -615,7 +615,7 @@ class PeerConnection:
     def connect(self) -> bool:
         """Connect to a peer (client mode)."""
         if self.mode != "connect":
-            raise ValueError("connect() requires mode='connect'")
+            raise ValueError("[WHAT] connect() requires mode='connect'\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         try:
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._socket.connect((self.host, self.port))
@@ -627,7 +627,7 @@ class PeerConnection:
     def start(self) -> bool:
         """Start listening for peer connections (server mode)."""
         if self.mode != "listen":
-            raise ValueError("start() requires mode='listen'")
+            raise ValueError("[WHAT] start() requires mode='listen'\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
         try:
             self._socket = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
             self._socket.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)

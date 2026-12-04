@@ -104,7 +104,7 @@ def mean_squared_log_error(y_true: Any, y_pred: Any) -> float:
     yt = np.array(y_true, dtype=float)
     yp = np.array(y_pred, dtype=float)
     if np.any(yt < 0) or np.any(yp < 0):
-        raise ValueError("Mean Squared Logarithmic Error cannot be used when targets/predictions are negative.")
+        raise ValueError("[WHAT] Mean Squared Logarithmic Error cannot be used when targets/predictions are negative.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
     return float(np.mean((np.log1p(yt) - np.log1p(yp)) ** 2))
 
 
