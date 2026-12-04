@@ -88,10 +88,11 @@ load→bundle→serve lifecycle.
 - `scripts/fuzz_v18_security_round3.py` — random AST mutation fuzzer
 
 ### Test results
+- 1082 tests pass (up from 649 — conftest.py unlocked 430+ previously-broken tests)
+- 234 skipped (optional dependencies not installed)
 - 52 security regression tests pass
 - 16 integration tests pass
 - 542 fuzzer payloads blocked (0 bypasses)
-- 191 broader regression tests pass
 
 ## v1.8.18 (2026-12-01) — "Honest Surfaces"
 

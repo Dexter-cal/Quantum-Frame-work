@@ -50,7 +50,17 @@ def cross_validate(build_fn, X, y, k=5, seed=42, verbose=True):
     cross_validate silently useless for regression.
     """
     X = np.asarray(X)
-    y = np.asarray(y, dtype=float)
+    # Handle string labels: convert to integer-encoded labels for
+    # classification. The previous implementation did np.asarray(y,
+    # dtype=float) which crashed on string labels like "Iris-setosa".
+    y = np.asarray(y)
+    if y.dtype.kind in ("U", "S", "O"):
+        # String labels — encode as integers for cross-validation
+        _classes = np.unique(y)
+        _label_map = {c: i for i, c in enumerate(_classes)}
+        y = np.array([_label_map[v] for v in y], dtype=np.int64)
+    else:
+        y = y.astype(float)
     splits = k_fold_split(len(X), k, seed=seed)
     fold_accuracies = []
     fold_r2 = []
