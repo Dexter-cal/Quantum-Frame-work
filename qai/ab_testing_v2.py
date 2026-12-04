@@ -149,7 +149,11 @@ def _ab_accuracy(a_preds, b_preds, y_true, alpha, use_bayesian):
     n10 = int(np.sum(a_correct & ~b_correct))
 
     # Exact McNemar (binomial) for small samples, chi-square for large
-    if n01 + n10 < 25:
+    if n01 + n10 == 0:
+        # No discordant pairs — models are identical on every sample
+        p_value = 1.0
+        method = "McNemar (no discordant pairs)"
+    elif n01 + n10 < 25:
         # Exact binomial test: P(X >= n01 | n=n01+n10, p=0.5)
         try:
             from scipy.stats import binomtest

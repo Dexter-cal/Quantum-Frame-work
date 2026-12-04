@@ -3,8 +3,8 @@
 > A unified, single-import machine learning and artificial intelligence framework.
 > Build, train, predict, explain, serve, and deploy — all from `import qai`.
 
-**Version:** 1.8.19 — *"Deep Audit"*
-**Status:** Stable (with known gaps) · 270 Python modules · ~143,000 LOC · 108 spec sections implemented · 11-item focus list (with known remaining work) tracked in [`docs/UNBUILT_FEATURES.md`](docs/UNBUILT_FEATURES.md)
+**Version:** 1.8.20 — *"New Horizons"*
+**Status:** Stable (with known gaps) · 270 Python modules · ~143,000 LOC · 108 spec sections implemented · 10 new features from the v1.8.19 backlog
 
 > **Honesty note:** Earlier versions of this README claimed "100%" completion.
 > That was inaccurate — the focus list in `docs/UNBUILT_FEATURES.md` lists

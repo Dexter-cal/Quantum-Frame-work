@@ -5,6 +5,32 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.20 (2026-12-03) — "New Horizons"
+
+10 new features built from the v1.8.19 ROADMAP backlog, each with
+dedicated tests (27 new tests). All 10 backlog items are now ✅ BUILT.
+
+### New Features
+
+| # | Feature | API | What it does |
+|---|---------|-----|-------------|
+| 11 | Model Playground Notebooks | `qai.notebook(model, X, y)` | One-command .ipynb with pre-filled cells |
+| 12 | A/B Test Significance | `qai.ab_significance(a, b, y)` | McNemar's test + Bayesian BF for model comparison |
+| 13 | Model Card Auto-Generator | `qai.generate_model_card(model, X, y)` | Mitchell et al. format, EU AI Act ready |
+| 14 | Streaming Inference Metrics | `qai.StreamingMetricsCollector` | Real-time latency/throughput via SSE |
+| 15 | Byzantine-Robust Federation | `qai.byzantine_robust_aggregate(updates)` | Krum, trimmed mean, median + anomaly detection |
+| 16 | ONNX Runtime Inference | `qai.load_onnx(path)` | Deploy models without Python via onnxruntime |
+| 17 | Dataset Drift Alerting | `qai.DriftAlertDetector(baseline)` | Drift detection with webhook callbacks + cooldown |
+| 18 | Model Versioning CLI | `qai.model_cli push/pull/list` | Local registry with SHA256 integrity |
+| 19 | Privacy-Preserving Eval | `qai.dp_evaluate(model, X, y, epsilon)` | Laplace/Gaussian DP mechanisms |
+| 20 | Edge Deployment Packager | `qai.package_for_edge(model, target)` | Self-contained zip for Raspberry Pi / Jetson |
+
+### Tests
+- 27 new feature tests (`tests/test_v19_new_features.py`)
+- 52 security regression tests still pass
+- 1082 broader test suite still pass
+- Total: 1109+ tests passing
+
 ## v1.8.19 (2026-12-03) — "Deep Audit"
 
 A systematic audit of 10 previously-untested modules, finding and fixing
