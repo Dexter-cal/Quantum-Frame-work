@@ -1,46 +1,33 @@
 # QAI Framework — Development Roadmap
 
 *Created: 2026-11-12*
-*Last Updated: 2026-11-30*
-*Current Version: v1.8.15 — "Real Environment"*
+*Last Updated: 2026-12-03*
+*Current Version: v1.8.19 — "Deep Audit"*
 
 > See also: [README](../README.md) · [Tutorial](TUTORIAL.md) · [Implementation Status](UNBUILT_FEATURES.md) · [Changelog](../CHANGELOG.md)
 
 ---
 
-## Current State (as of Session 24)
+## Current State (as of v1.8.19)
 
-### What works (verified):
+### What works (verified — 1082 tests pass):
 - 248 techniques (218 base + 30 advanced) — all build/train/predict/explain/save/visualize
 - Universal Trainer (grad clip, LR schedule, mixed precision, EMA, SWA, gradient checkpointing, auto-device, auto-precision, auto-CUDA kernels)
 - 6 PEFT methods (LoRA, QLoRA, Adapter, IA3, Prefix, Prompt)
 - 8 alignment methods (DPO, GRPO, RLHF, KTO, IPO, SimPO, ORPO, RLVR)
 - 6 advanced inference methods (streaming, speculative, beam, min-p, typical, best-of-N)
-- 6 test-time scaling methods (CoT, SelfConsistency, ToT, VerificationGuided, ReasoningChain)
-- Agent framework (ReAct, ToolUse, Planner, MultiAgent)
+- Agent framework (ReAct, Reflexion, PlanAndExecute, TreeOfThoughts, SelfAsk, MultiAgent)
 - HuggingFace Hub integration (browse, search, load, upload)
 - Auto-ML (auto_train, compare_techniques, suggest_technique)
 - 7 pipeline templates (classification, regression, clustering, NLP, LLM, time_series, auto)
 - Experiment tracking (JSON, MLflow, W&B)
-- Production serving (dynamic batching, SSE streaming, metrics)
+- Production serving (dynamic batching, SSE streaming, metrics, request body limits)
 - Quantization (int8, int4, GPTQ, AWQ, GGUF, EXL2, QAT, dequantization)
-- Precision management (auto-detect bf16/fp16, set/get precision, compare)
-- CUDA kernels manager (FlashAttention, PagedAttention, fused ops)
-- Model tools (param counting, summary, profiler, hyperparameter suggestions, cost estimator)
-- Creative tools (data augmentation, feature importance, compression advisor, distillation, curriculum)
-- 14 advanced metrics (perplexity, BLEU, ROUGE, FID, CLIP, ECE, Brier, NDCG, etc.)
-- 5 modern vision models (SAM2, Florence2, GroundingDINO, YOLOWorld, RFDETR)
-- MLOps pipeline (train → track → register → quantize → serve → monitor)
-- 17 config classes
-- Input validation, model health checks, token counter
-- Real dataset loaders (iris, digits, wine, MNIST, CIFAR, GLUE, shakespeare)
-- Distributed training (DDP, FSDP)
-- Param introspection (get_params, set_params, list_params, param_help, validate_params)
-- **NEW** — Visual Workspace (Phase 4): `qai.workspace(model)` launches the model microscope
-- **NEW** — Self-Improving Models (Phase 6.4): ContinuousLearner, AutoRetrainer, KnowledgeAccumulator, SelfEvaluator, ModelGuardian
-- **NEW** — Unified Conversion API (Phase 6.1): `qai.export(model, format, path)` for 10 formats (onnx, torchscript, tflite, coreml, tensorrt, openvino, gguf, safetensors, pickle, qai_native)
-- **NEW** — Benchmark Suite (Phase 5): 6 offline benchmarks (MMLU 30q, HumanEval 15p, GSM8K 20p, GLUE 30i, CommonsenseQA 20q, ARC 20q) with tolerant model interface
-- **NEW** — 10 more creative ideas (109-118): ModelAcupuncture, NeuroCryptography, ModelBonsai, HallucinationVaccine, QuantumEntanglement, ModelConcert, NeuralWeather, WeightGenealogy, ModelShrine, CognitiveEcho
+- **Security**: AST-based sandbox, pickle allowlist, bundle signing with defense-in-depth, SQL injection protection, symlink escape prevention
+- **Error handling**: 72.7% [WHAT]/[WHY]/[FIX] coverage, 0 bare excepts, graceful degradation without optional deps
+- **Federation**: FedAvg, FedProx, DP with L2 clipping + correct Gaussian sigma + CSPRNG
+- All 108 spec sections implemented
+- 1082 tests pass, 542 fuzzer payloads blocked (0 bypasses)
 
 ### Accuracy notes (formerly "What's still toy scale" — updated 2026-11-26)
 
@@ -330,6 +317,21 @@ The first three fill the biggest gaps between "feature exists" and "feature
 is usable by a newcomer". Items already specced elsewhere (replay slider)
 should land with Phase 4.3 work.
 
+**New ideas proposed (v1.8.19 backlog — ideas we missed):**
+
+| # | Idea | What it is | Why it matters |
+|---|---|---|---|
+| 11 | **Model Playground Notebooks** | `qai.notebook(model)` — one-command notebook with data + model + eval cells prefilled | lowest-friction onboarding for new users |
+| 12 | **A/B Test Statistical Significance** | `qai.ab_significance(a_preds, b_preds, y_true)` — Bayesian + frequentist significance test for A/B model comparison | most A/B tests in prod use wrong sample size |
+| 13 | **Model Card Auto-Generator** | `qai.generate_model_card(model, X, y)` — auto-fill a model card from training data + metrics + fairness audit | compliance requirement in EU AI Act |
+| 14 | **Streaming Inference Metrics** | real-time latency/throughput/error dashboard for ProductionServer (SSE feed to browser) | production observability without Prometheus |
+| 15 | **Federated Attack Detection** | detect malicious client updates (Byzantine-robust aggregation: Krum, trimmed mean, median) | federated learning is vulnerable to poisoning |
+| 16 | **ONNX Runtime Inference** | `qai.load_onnx(path)` — load an ONNX model and run inference via onnxruntime | deploy qai-trained models without Python |
+| 17 | **Dataset Drift Alerting** | `DriftDetector` + webhook/callback when drift exceeds threshold | production ML needs alerting, not just detection |
+| 18 | **Model Versioning CLI** | `qai model push/pull/list` — CLI for the model registry (like docker push/pull) | multi-machine model sharing without git LFS |
+| 19 | **Privacy-Preserving Eval** | `qai.differentially_private_eval(model, X, y, epsilon=1.0)` — evaluate model accuracy under DP guarantees | healthcare/finance compliance |
+| 20 | **Edge Deployment Packager** | `qai.package_for_edge(model, target="raspberry-pi")` — create a self-contained deployment package | IoT/edge ML without manual dependency wrangling |
+
 #### 6.5 Creative AI Research Tools ✅ ONGOING
 - 118 creative ideas shipped (108 prior + 10 new in experimental11)
 - Each idea is a working class with real methods, not just metaphors
@@ -368,10 +370,10 @@ should land with Phase 4.3 work.
 - [x] `examples/agent_demo.py`
 - [x] `examples/quantization.py`
 - [x] `examples/distributed_training.py`
-- [ ] `examples/visual_workspace.py` — show how to launch and use the microscope
-- [ ] `examples/self_improving.py` — show continuous learning end-to-end
-- [ ] `examples/conversion.py` — show ONNX/TorchScript export
-- [ ] `examples/benchmark_suite.py` — show full benchmark evaluation
+- [x] `examples/visual_workspace.py` — show how to launch and use the microscope
+- [x] `examples/self_improving.py` — show continuous learning end-to-end
+- [x] `examples/conversion.py` — show ONNX/TorchScript export
+- [x] `examples/benchmark_suite.py` — show full benchmark evaluation
 
 ---
 
@@ -414,6 +416,8 @@ should land with Phase 4.3 work.
 | 25+ | Tokenizers, Transformer, 3-tier Memory, .qmodel Bundle, CNN, MCP server, Security, Networking, RNN/LSTM/GRU, GAN/VAE/Diffusion, MoE/GNN, Mamba/SSM, RAG, Knowledge Distillation, AI Agent |
 | 30+ | Federated Learning, Distillation v2, Model Versioning, Runtime, 100+ multimodal functions, governance expansion |
 | **latest** | **v1.8.0 — Distributed ML & Versioning. v1.8.1 — Docs consolidation: README, CONTRIBUTING, LICENSE, cross-linked all docs, removed binaries from tracking. v1.8.2 — Task Manual (16 guides + 229-technique catalog). v1.8.3 — MODULE_REGISTRY (all 155 modules documented; 40+ previously undocumented features surfaced) + UNBUILT_FEATURES converted to a verified 10-item focus list with file-level evidence** |
+| **v1.8.18** | **Security audit: 3 critical fixes (CodeEval AST sandbox, bundle logic.py signing, ExecutionEnvironment eval removal). 2 fuzz rounds found 3 more bypasses (builtins.eval pickle, proto2 GLOBAL opcode, bundle logic injection). SECURITY.md + CONTRIBUTING.md. 52 regression tests, 542 fuzzer payloads.** |
+| **v1.8.19** | **Deep audit: 43 bugs fixed across 16 modules (federation, SQL injection, torch techniques, agents, serving, workflow, trainer, interpret, alignment, chainable_output, quantization, distillation, experiment_tracking, model_health, active_learning, data_pipeline). Graceful degradation for all optional deps. conftest.py unlocked 1082 tests. [WHAT]/[WHY]/[FIX] coverage 35% → 72.7%. Release notes, 4 new examples, ROADMAP updated.** |
 
 ---
 
