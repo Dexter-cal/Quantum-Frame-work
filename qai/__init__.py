@@ -726,6 +726,31 @@ DriftAlertDetector = _DriftAlertDetector
 DriftAlert = _DriftAlert
 webhook_callback = _webhook_callback
 
+# v1.8.19: Model playground notebooks
+from .playground import notebook as _notebook
+notebook = _notebook
+
+# v1.8.19: Streaming inference metrics
+from .streaming_metrics import StreamingMetricsCollector as _SMC, enable_streaming_metrics as _esm
+StreamingMetricsCollector = _SMC
+enable_streaming_metrics = _esm
+
+# v1.8.19: Byzantine-robust federated aggregation
+from .byzantine_defense import byzantine_robust_aggregate as _bra, detect_anomalous_updates as _dau
+byzantine_robust_aggregate = _bra
+detect_anomalous_updates = _dau
+
+# v1.8.19: Model versioning CLI
+from .model_cli import push as _model_push, pull as _model_pull, list_models as _model_list, remove as _model_remove
+
+# v1.8.19: Differentially private evaluation
+from .dp_eval import dp_evaluate as _dp_eval, DPEvalResult as _DPEvalResult
+dp_evaluate = _dp_eval
+
+# v1.8.19: Edge deployment packager
+from .edge_packager import package_for_edge as _package_for_edge
+package_for_edge = _package_for_edge
+
 # Model card generator (responsible AI)
 from .model_card import ModelCardGenerator, ModelCardContent
 
@@ -1235,4 +1260,9 @@ __all__ = [
     "model_card_generator_v2", "generate_model_card", "ModelCard",
     "onnx_inference", "load_onnx", "ONNXSession",
     "drift_alerting", "DriftAlertDetector", "DriftAlert", "webhook_callback",
+    "playground", "notebook",
+    "streaming_metrics", "StreamingMetricsCollector", "enable_streaming_metrics",
+    "byzantine_defense", "byzantine_robust_aggregate", "detect_anomalous_updates",
+    "model_cli", "dp_eval", "dp_evaluate", "DPEvalResult",
+    "edge_packager", "package_for_edge",
 ]
