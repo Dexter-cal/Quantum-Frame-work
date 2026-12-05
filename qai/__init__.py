@@ -758,6 +758,10 @@ from .benchmark_downloads import (
     list_cached as _bench_list_cached, clear_cache as _bench_clear_cache,
 )
 
+# v1.8.20: Logic sandbox (safe preview before committing)
+from .logic_sandbox import logic_sandbox as _logic_sandbox
+logic_sandbox = _logic_sandbox
+
 # Model card generator (responsible AI)
 from .model_card import ModelCardGenerator, ModelCardContent
 
