@@ -792,6 +792,33 @@ average_weights = _average_weights
 model_changelog = _model_changelog
 explainability_score = _explainability_score
 
+# v1.8.20: Spec completion 2 — 15 features from spec sections 60-98
+from .spec_completion_2 import (
+    ChainableOutput as _ChainableOutput, model_output as _model_output,
+    extract_capability as _extract_capability,
+    sections_overview as _sections_overview,
+    ModelNetwork as _ModelNetwork, network as _network,
+    set_mutability as _set_mutability, connect_remote_compute as _connect_remote_compute,
+    ProposedEdit as _ProposedEdit, propose_edit as _propose_edit,
+    AutomationLib as _AutomationLib, api_call as _api_call,
+    OutputPipeline as _OutputPipeline,
+    nutrition_label as _nutrition_label, pipeline_ci as _pipeline_ci,
+)
+ChainableOutput = _ChainableOutput
+extract_capability = _extract_capability
+sections_overview = _sections_overview
+ModelNetwork = _ModelNetwork
+network_module = _network  # avoid name clash with qai.network
+set_mutability = _set_mutability
+connect_remote_compute = _connect_remote_compute
+ProposedEdit = _ProposedEdit
+propose_edit = _propose_edit
+AutomationLib = _AutomationLib
+api_call = _api_call
+OutputPipeline = _OutputPipeline
+nutrition_label = _nutrition_label
+pipeline_ci = _pipeline_ci
+
 # Model card generator (responsible AI)
 from .model_card import ModelCardGenerator, ModelCardContent
 
