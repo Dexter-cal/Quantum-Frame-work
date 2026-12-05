@@ -5124,3 +5124,297 @@ pipeline = qai.quick_pipeline(
 | Monitor | `qai.DriftDetector` + `qai.health_check` | drift + accuracy + health alerts |
 | A/B test | `qai.ABTest` | traffic split + statistical significance |
 | Card | `qai.ModelCardGenerator` | auto-generated model documentation |
+
+---
+
+## 50. v1.8.20 New Features (Spec Completion)
+
+All 108 sections of the original Quantum/qai design spec are now
+implemented. This section documents the 26 features added in v1.8.20
+to close the final gaps.
+
+### 50.1 Fork-and-Protect Technique System (Spec S3)
+
+```python
+# Fork a built-in technique into a named custom copy
+MyRegression = qai.new("technique", from_name="regression", name="MyRegression")
+# Originals stay immutable — you always work on a copy.
+```
+
+### 50.2 Built-in Unlearning (Spec S4)
+
+```python
+# Forget specific data without full retraining (gradient ascent)
+qai.unlearn(model, (X_to_forget, y_to_forget), epochs=1)
+```
+
+### 50.3 Show Choices — Top-k Candidates (Spec S5)
+
+```python
+# See top-5 prediction candidates with confidence and reasoning
+choices = qai.show_choices(model, x, k=5)
+# → [{choice: 1, confidence: 0.82, why: "Highest probability class (82%)"},
+#    {choice: 0, confidence: 0.15, why: "Second choice (15%)"}, ...]
+```
+
+### 50.4 Dynamic Layer Operations (Spec S6)
+
+```python
+# Add, remove, and inspect layers at runtime
+qai.add_layer(model, "dropout", rate=0.1, name="regularization")
+qai.remove_layer(model, "layer_7")
+info = qai.inspect_layer(model, "layer_3")
+# → {name: "layer_3", type: "Linear", parameters: 4096, shape: [[64, 64]]}
+```
+
+### 50.5 Composable Skills System (Spec S24)
+
+```python
+# Train a small adapter skill on top of a frozen base model
+skill = qai.train_skill(base_model, data, name="rigging",
+                         insertion_point="output", epochs=5)
+qai.attach_skill(model, skill)     # attach — base weights untouched
+qai.detach_skill(model, "rigging") # detach — base reverts exactly
+```
+
+### 50.6 Carbon/Energy Cost Tracking (Spec S26)
+
+```python
+# Estimate energy, CO2, and dollar cost of running a model
+cost = qai.carbon_cost(model, n_inferences=10000)
+# → {n_parameters: 125000, energy_kwh_per_inference: 1.25e-4,
+#    total_energy_kwh: 1.25, co2_grams: 625, cost_usd: 0.15}
+```
+
+### 50.7 Training Signal Sonification (Spec S29)
+
+```python
+# Convert training metrics into audio-frequency data
+audio = qai.listen(model)
+# → {frequencies: [{step: 0, frequency_hz: 462.8, volume: 0.5, loss: 1.0}, ...],
+#    interpretation: "Pitch rises as loss drops. Static on instability."}
+```
+
+### 50.8 Available Methods (Spec S46)
+
+```python
+# List which methods THIS model instance supports
+methods = qai.available_methods(model)
+# → ['accuracy', 'explain', 'export', 'finetune', 'formula',
+#    'forward', 'help', 'partial_fit', 'predict', 'predict_proba',
+#    'r_squared', 'residuals', 'save', 'train', 'visualize']
+```
+
+### 50.9 Model Soup — Weight Averaging (Spec S49)
+
+```python
+# Average weights across multiple fine-tuned models ("model soup")
+averaged = qai.average_weights([model_v1, model_v2, model_v3])
+# Returns a dict of averaged weight tensors
+```
+
+### 50.10 Model Changelog (Spec S49)
+
+```python
+# Plain-English summary of what changed between two model versions
+log = qai.model_changelog(model_v1, model_v2)
+# → "=== Model Changelog ===
+#     Technique: regression (unchanged)
+#     Weights: 3 values changed (max delta: 0.0234)"
+```
+
+### 50.11 Explainability Score (Spec S49)
+
+```python
+# Rate how explainable a model is (0=black box, 100=fully transparent)
+score = qai.explainability_score(model)
+# → 100 (for regression with .explain() + .formula() + .visualize())
+# → 25 (for a large transformer)
+```
+
+### 50.12 Chainable Model Output (Spec S60)
+
+```python
+# model.output() returns a chainable object
+result = qai.ChainableOutput(model.predict(x), model)
+result.format("json").redact("passwords").pipe_to(other_model)
+print(result.provenance())  # full chain of transformations
+```
+
+### 50.13 Capability Extraction (Spec S63)
+
+```python
+# Surgically extract one capability from a model
+coding_model = qai.extract_capability(large_model, "coding")
+# Returns a new model with only the coding-related weight regions
+```
+
+### 50.14 Model Decomposition (Spec S64)
+
+```python
+# See every decomposed section of a model
+overview = qai.sections_overview(model)
+# → {"layer1": {type: "Linear", parameters: 4096, role: "layer"},
+#    "layer2": {type: "ReLU", parameters: 0, role: "activation"}}
+```
+
+### 50.15 Multi-Model Network (Spec S67)
+
+```python
+# Wire multiple models together with explicit routing
+net = qai.ModelNetwork()
+net.add(model_a, model_b, model_c)
+net.route("model_a", "model_b")  # A → B
+net.route("model_b", "model_c")  # B → C
+result = net.run(input_data, designate_output="model_c")
+print(net.topology())  # see the routing graph
+```
+
+### 50.16 Weight Mutability Control (Spec S75)
+
+```python
+# Freeze or unfreeze model weights
+qai.set_mutability(model, "frozen")   # safe default — no weight changes
+qai.set_mutability(model, "mutable")  # allow weight modification
+```
+
+### 50.17 Remote Compute Connection (Spec S75)
+
+```python
+# Connect to a remote training platform
+job = qai.connect_remote_compute("colab")
+# → {platform: "colab", status: "simulated", ...}
+```
+
+### 50.18 Weight Editing Safety Toolkit (Spec S82)
+
+```python
+# Propose a weight edit for review before committing
+edit = qai.propose_edit(model, layer="layer3", index=[12, 45], value=0.91)
+print(edit.impact_report())
+# → "Edit: layer3[[12, 45]] 0.3200 → 0.9100 (blast radius: local)"
+edit.approve()   # mark as safe
+edit.reject()    # mark as unsafe
+```
+
+### 50.19 Automation Utility Library (Spec S86)
+
+```python
+lib = qai.AutomationLib
+
+# Time utilities
+lib.now(), lib.wait(3), lib.elapsed(since=t0)
+lib.timeout(after=30, fn=my_func, on_timeout=lambda: print("timed out"))
+
+# System utilities
+lib.cpu_usage(), lib.ram_usage(), lib.is_online()
+
+# Retry and parallel
+lib.retry(times=3, fn=unreliable_api, backoff="exponential")
+lib.parallel(task_a, task_b, task_c)  # returns [result_a, result_b, result_c]
+
+# CSV/JSON I/O
+lib.read_csv("data.csv"), lib.write_csv("out.csv", rows)
+lib.read_json("config.json"), lib.write_json("out.json", data)
+
+# Persistent storage (survives restarts)
+lib.persist_save("my_key", {"any": "value"})
+lib.persist_load("my_key", default=None)
+```
+
+### 50.20 HTTP API Client (Spec S88)
+
+```python
+# Make API calls with retry
+response = qai.api_call(
+    "https://api.example.com/predict",
+    method="POST",
+    body={"input": [1.0, 2.0]},
+    retry_on_failure=3,
+)
+# → {status_code: 200, body: '{"prediction": 0.95}'}
+```
+
+### 50.21 Staged Output Pipeline (Spec S91)
+
+```python
+out = qai.OutputPipeline
+
+out.to_user("Here is your result")           # display to user
+out.log(prediction, to="audit_log.md")       # silent internal record
+out.request_approval(risky_output)           # pause for human sign-off
+out.mask(text, "ssn")                        # mask sensitive data
+out.gate(output, condition=lambda x: x > 0)  # only pass if condition met
+```
+
+### 50.22 Model Nutrition Label (Spec S98)
+
+```python
+# One-glance model summary
+label = qai.nutrition_label(model)
+# → {technique: "regression", size_mb: 0.01, parameters: 1,
+#    energy_per_1000_inferences_kwh: 1e-6, trained: True,
+#    explainability_score: 80, limitations: [...]}
+```
+
+### 50.23 Pipeline CI/CD (Spec S98)
+
+```python
+# Automated testing gate for model changes
+result = qai.pipeline_ci(
+    model,
+    on="every_finetune",
+    run=[model.stress_test, model.check_endpoints],
+    block_deploy_if="any_test_fails",
+)
+# → {all_passed: True, block_deploy: False, results: [...]}
+```
+
+### 50.24 A/B Test Statistical Significance (Spec S55)
+
+```python
+# Compare two models with proper statistical testing
+result = qai.ab_significance(
+    a_preds=model_a.predict(X_test),
+    b_preds=model_b.predict(X_test),
+    y_true=y_test,
+    metric="accuracy",
+)
+# → ABTestResult with p-value, 95% CI, Bayes factor, winner
+```
+
+### 50.25 Model Card Auto-Generator (Spec S26)
+
+```python
+# Auto-generate a model card (EU AI Act compliance ready)
+card = qai.generate_model_card(model, X_train, y_train,
+                                intended_use="Email spam classification")
+card.save("model_card.md")  # or .json
+```
+
+### 50.26 Drift Alert Detector (Spec S54)
+
+```python
+# Drift detection with webhook alerting
+detector = qai.DriftAlertDetector(
+    baseline=X_train,
+    threshold=0.1,
+    on_alert=lambda alert: send_slack(alert.message),
+    cooldown_s=300,  # don't alert more than once per 5 minutes
+)
+detector.check(new_batch)  # fires callback if drift detected
+```
+
+### 50.27 Other v1.8.20 Features
+
+| Feature | API | What it does |
+|---------|-----|-------------|
+| Model Playground | `qai.notebook(model, X, y)` | One-command Jupyter notebook |
+| ONNX Inference | `qai.load_onnx("model.onnx")` | Run ONNX models without Python |
+| Edge Packager | `qai.package_for_edge(model, target="raspberry-pi")` | Self-contained deployment zip |
+| DP Evaluation | `qai.dp_evaluate(model, X, y, epsilon=1.0)` | Privacy-preserving accuracy |
+| Byzantine Defense | `qai.byzantine_robust_aggregate(updates, rule="krum")` | Malicious client detection |
+| Model CLI | `qai.model_cli push/pull/list` | Local model registry |
+| Benchmark Downloads | `qai.download_mmlu(full=True)` | Full benchmark datasets |
+| Logic Sandbox | `qai.logic_sandbox(fn, sample_input)` | Preview @qai.logic functions |
+| Streaming Metrics | `qai.StreamingMetricsCollector` | Real-time SSE inference metrics |

@@ -247,6 +247,16 @@ guardian.watch(X_live_stream)          # auto-retrain pipeline
 - **`sandbox_run` is process-level isolation, not a VM.** For hostile multi-tenant code, run it in a container too.
 - **Fairness metrics need a sensitive-attribute column.** If you don't collect it, you can't audit it — plan data schema accordingly.
 
+### v1.8.20 additions
+
+- `qai.dp_evaluate(model, X, y, epsilon=1.0)` — evaluate accuracy under differential privacy
+- `qai.byzantine_robust_aggregate(updates, rule="krum")` — detect malicious federated clients
+- `qai.detect_anomalous_updates(updates)` — flag statistical outlier updates
+- `qai.set_mutability(model, "frozen")` — prevent unauthorized weight modification
+- `qai.propose_edit(model, layer, index, value)` — weight editing with impact report + approval gate
+- `qai.OutputPipeline.request_approval(output)` — human-in-the-loop approval gate
+- `qai.generate_model_card(model, X, y)` — auto-generate compliance-ready model card
+
 ---
 
 *Next: [MLOPS.md](MLOPS.md) — operationalize all of this, or [MULTIMODAL.md](MULTIMODAL.md) for non-tabular data.*

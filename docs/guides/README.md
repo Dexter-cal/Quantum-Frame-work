@@ -71,3 +71,15 @@ model.save("model.qmodel")               # 4. PERSIST
 
 Every guide chapter builds on this pattern. If you can do these four beats with
 one technique, you can do them with all 229 — that's the point of the unified API.
+
+## v1.8.20: What's New
+
+All 108 spec sections are now implemented. New features added in v1.8.20:
+
+- **Production**: A/B significance testing, model cards, edge packaging, ONNX inference, drift alerting, DP evaluation, streaming metrics
+- **Inspection**: explainability score, available methods, model decomposition, weight editing safety, model soup, changelog, carbon cost, sonification
+- **Multi-model**: composable skills, model network routing, capability extraction
+- **Automation**: retry/parallel utilities, HTTP API client, persistent storage, staged output pipeline, CI/CD gate
+- **Spec completion**: fork-and-protect, unlearning, show_choices, dynamic layers, mutability control, logic sandbox, nutrition label
+
+See [USER_MANUAL.md §50](../USER_MANUAL.md) for full API docs on each feature.

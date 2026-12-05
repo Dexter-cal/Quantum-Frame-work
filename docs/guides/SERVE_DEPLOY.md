@@ -152,6 +152,18 @@ serve(model=m, port=5000)        # or one call
 - **Quantize before serving**, not after — see [COMPRESS.md](COMPRESS.md) for the QAT trick that minimizes quality loss.
 - **Watch for drift** once live — that's [MLOPS.md](MLOPS.md) territory, and `qai.runtime` auto-rollback is your safety net.
 
+### v1.8.20 additions
+
+- `qai.package_for_edge(model, target="raspberry-pi")` — self-contained deployment zip with model + runtime + example
+- `qai.load_onnx("model.onnx")` — run ONNX models via onnxruntime (no Python needed on target)
+- `qai.StreamingMetricsCollector` — real-time latency/throughput/error metrics via SSE
+- `qai.enable_streaming_metrics(server)` — adds `/metrics/stream` endpoint to ProductionServer
+- `qai.DriftAlertDetector(baseline=X, on_alert=callback)` — drift detection with webhook alerting
+- `qai.ab_significance(a_preds, b_preds, y_true)` — A/B test with McNemar's test + Bayes factor
+- `qai.nutrition_label(model)` — one-glance model summary (size, energy, bias, limitations)
+- `qai.pipeline_ci(model, run=[tests])` — CI/CD testing gate for model changes
+- `qai.model_cli push/pull/list` — local model registry with SHA256 integrity
+
 ---
 
 *Next: [MLOPS.md](MLOPS.md) to monitor what you just deployed.*

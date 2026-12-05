@@ -207,6 +207,18 @@ qai.workspace(m)                   # full interactive microscope —
 | Fairness | `qai.governance.fairness_audit(...)` |
 | Interactive | `qai.workspace(m)` |
 
+### v1.8.20 additions
+
+- `qai.ab_significance(a, b, y, metric="accuracy")` — statistical A/B test (McNemar + Bayes)
+- `qai.explainability_score(model)` — 0-100 black-box transparency rating
+- `qai.available_methods(model)` — list what THIS model instance supports
+- `qai.carbon_cost(model, n_inferences=1000)` — energy/CO2/cost estimate
+- `qai.nutrition_label(model)` — one-glance model summary
+- `qai.model_changelog(model_a, model_b)` — plain-English version diff
+- `qai.listen(model)` — training signal sonification (audio-frequency mapping)
+- `qai.dp_evaluate(model, X, y, epsilon=1.0)` — privacy-preserving accuracy evaluation
+- `qai.download_mmlu/humaneval/gsm8k/glue(full=True)` — full benchmark datasets with caching
+
 ---
 
 *Next: [FINETUNING_ALIGNMENT.md](FINETUNING_ALIGNMENT.md) to improve the model, or [SERVE_DEPLOY.md](SERVE_DEPLOY.md) to ship it.*

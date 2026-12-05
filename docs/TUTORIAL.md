@@ -590,4 +590,65 @@ print(qai.auto_select_device(model))
 
 ---
 
-*For the full API reference, see [USER_MANUAL.md](USER_MANUAL.md) (~5,000 lines). For implementation status by spec section, see [UNBUILT_FEATURES.md](UNBUILT_FEATURES.md).*
+## What Else Can QAI Do? (v1.8.20 Feature Tour)
+
+All 108 spec sections are now implemented. Here's a quick tour of
+features you might not know about:
+
+### Production & Deployment
+```python
+qai.ab_significance(model_a_preds, model_b_preds, y_true)  # A/B test with p-value
+qai.generate_model_card(model, X, y)                        # EU AI Act model card
+qai.package_for_edge(model, target="raspberry-pi")          # self-contained zip
+qai.load_onnx("model.onnx")                                 # ONNX inference without Python
+qai.DriftAlertDetector(baseline=X, on_alert=callback)       # drift alerts via webhook
+qai.dp_evaluate(model, X, y, epsilon=1.0)                   # privacy-preserving eval
+qai.nutrition_label(model)                                  # one-glance model summary
+```
+
+### Model Inspection & Editing
+```python
+qai.available_methods(model)       # what methods does THIS model have?
+qai.explainability_score(model)    # 0-100 black-box rating
+qai.sections_overview(model)       # model decomposition view
+qai.propose_edit(model, "layer3", [12,45], 0.91)  # safe weight editing
+qai.average_weights([m1, m2, m3])  # model soup
+qai.model_changelog(m1, m2)       # what changed between versions?
+qai.carbon_cost(model)            # energy/CO2/cost estimate
+qai.listen(model)                 # training signal sonification
+```
+
+### Skills & Multi-Model
+```python
+skill = qai.train_skill(model, data, name="rigging")  # composable adapter
+qai.attach_skill(model, skill)                        # attach (base frozen)
+qai.detach_skill(model, "rigging")                    # detach (base reverts)
+
+net = qai.ModelNetwork()                              # multi-model routing
+net.add(model_a, model_b).route("a", "b")
+net.run(input_data, designate_output="b")
+```
+
+### Automation & Infrastructure
+```python
+qai.AutomationLib.retry(3, fn, backoff="exponential")  # retry with backoff
+qai.AutomationLib.parallel(task_a, task_b)             # parallel execution
+qai.AutomationLib.persist_save("key", value)           # survives restarts
+qai.api_call("https://api.example.com", method="POST") # HTTP client
+qai.OutputPipeline.to_user(result)                     # staged output
+qai.pipeline_ci(model, run=[tests])                    # CI/CD for models
+```
+
+### Spec Features
+```python
+qai.new("technique", from_name="regression", name="MyReg")  # fork-and-protect
+qai.unlearn(model, (X_forget, y_forget))                    # gradient unlearning
+qai.show_choices(model, x, k=5)                             # top-k candidates
+qai.extract_capability(model, "coding")                     # capability extraction
+qai.set_mutability(model, "frozen")                         # freeze weights
+qai.logic_sandbox(logic_fn, sample_input)                   # preview @qai.logic
+```
+
+---
+
+*For the full API reference, see [USER_MANUAL.md](USER_MANUAL.md) (~5,400 lines). For implementation status by spec section, see [UNBUILT_FEATURES.md](UNBUILT_FEATURES.md) (all 108 sections implemented).*
