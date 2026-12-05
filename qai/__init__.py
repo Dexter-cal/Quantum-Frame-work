@@ -762,6 +762,36 @@ from .benchmark_downloads import (
 from .logic_sandbox import logic_sandbox as _logic_sandbox
 logic_sandbox = _logic_sandbox
 
+# v1.8.20: Spec completion — 11 features from the original PDF spec
+from .spec_completion import (
+    new as _spec_new, unlearn as _spec_unlearn, show_choices as _spec_show_choices,
+    add_layer as _spec_add_layer, remove_layer as _spec_remove_layer,
+    inspect_layer as _spec_inspect_layer,
+    Skill as _Skill, train_skill as _train_skill,
+    attach_skill as _attach_skill, detach_skill as _detach_skill,
+    carbon_cost as _carbon_cost, listen as _spec_listen,
+    available_methods as _available_methods,
+    average_weights as _average_weights,
+    model_changelog as _model_changelog,
+    explainability_score as _explainability_score,
+)
+new = _spec_new
+unlearn = _spec_unlearn
+show_choices = _spec_show_choices
+add_layer = _spec_add_layer
+remove_layer = _spec_remove_layer
+inspect_layer = _spec_inspect_layer
+Skill = _Skill
+train_skill = _train_skill
+attach_skill = _attach_skill
+detach_skill = _detach_skill
+carbon_cost = _carbon_cost
+listen = _spec_listen
+available_methods = _available_methods
+average_weights = _average_weights
+model_changelog = _model_changelog
+explainability_score = _explainability_score
+
 # Model card generator (responsible AI)
 from .model_card import ModelCardGenerator, ModelCardContent
 
