@@ -188,15 +188,196 @@ class DataDataset:
         self.data = df.values.tolist()
         return self
 
-    def filter(self, condition: Callable[[Dict[str, Any]], bool]) -> "DataDataset":
-        """Keeps only rows matching condition function."""
-        new_data = []
-        for row in self.data:
-            row_dict = dict(zip(self.columns, row))
-            if condition(row_dict):
-                new_data.append(row)
-        self.data = new_data
+    def filter(self, condition) -> "DataDataset":
+        """Keeps only rows matching condition.
+
+        Args:
+            condition: either a callable(row_dict) -> bool, or a string
+                       expression like "age > 28" (evaluated via pandas query).
+        """
+        if isinstance(condition, str):
+            # String-based filter using pandas query syntax
+            df = self.to_pandas()
+            filtered = df.query(condition)
+            self.data = filtered.values.tolist()
+            self.columns = list(filtered.columns)
+        else:
+            new_data = []
+            for row in self.data:
+                row_dict = dict(zip(self.columns, row))
+                if condition(row_dict):
+                    new_data.append(row)
+            self.data = new_data
         return self
+
+    def sort(self, column: str, descending: bool = False) -> "DataDataset":
+        """Sort rows by a column.
+
+        Args:
+            column: column name to sort by
+            descending: if True, sort descending (default ascending)
+        """
+        if column not in self.columns:
+            raise ValueError(f"[WHAT] Column {column!r} not found\n[WHY] Available: {self.columns}")
+        col_idx = self.columns.index(column)
+        self.data.sort(key=lambda row: row[col_idx], reverse=descending)
+        return self
+
+    def select(self, columns: List[str]) -> "DataDataset":
+        """Select only specified columns (drop the rest).
+
+        Args:
+            columns: list of column names to keep
+        """
+        missing = [c for c in columns if c not in self.columns]
+        if missing:
+            raise ValueError(f"[WHAT] Columns {missing} not found\n[WHY] Available: {self.columns}")
+        indices = [self.columns.index(c) for c in columns]
+        self.data = [[row[i] for i in indices] for row in self.data]
+        self.columns = list(columns)
+        return self
+
+    def head(self, n: int = 5) -> "DataDataset":
+        """Return first n rows as a new DataDataset."""
+        return DataDataset(self.data[:n], self.columns)
+
+    def tail(self, n: int = 5) -> "DataDataset":
+        """Return last n rows as a new DataDataset."""
+        return DataDataset(self.data[-n:], self.columns)
+
+    def groupby(self, column: str, agg: str = "mean") -> "DataDataset":
+        """Group by a column and aggregate.
+
+        Args:
+            column: column to group by
+            agg: aggregation function ("mean", "sum", "count", "min", "max")
+        """
+        if column not in self.columns:
+            raise ValueError(f"[WHAT] Column {column!r} not found")
+        col_idx = self.columns.index(column)
+        groups = {}
+        for row in self.data:
+            key = row[col_idx]
+            if key not in groups:
+                groups[key] = []
+            groups[key].append(row)
+
+        result_data = []
+        for key, rows in groups.items():
+            result_row = [key]
+            for i, col in enumerate(self.columns):
+                if i == col_idx:
+                    continue
+                values = [r[i] for r in rows if isinstance(r[i], (int, float))]
+                if not values:
+                    result_row.append(None)
+                elif agg == "mean":
+                    result_row.append(sum(values) / len(values))
+                elif agg == "sum":
+                    result_row.append(sum(values))
+                elif agg == "count":
+                    result_row.append(len(values))
+                elif agg == "min":
+                    result_row.append(min(values))
+                elif agg == "max":
+                    result_row.append(max(values))
+                else:
+                    result_row.append(None)
+            result_data.append(result_row)
+
+        # Column names: group column + "{agg}_{col}" for each other
+        new_cols = [column]
+        for col in self.columns:
+            if col != column:
+                new_cols.append(f"{agg}_{col}")
+
+        return DataDataset(result_data, new_cols)
+
+    def merge(self, other: "DataDataset", on: str, how: str = "inner") -> "DataDataset":
+        """Merge two datasets on a column (like pandas merge).
+
+        Args:
+            other: the other DataDataset to merge with
+            on: column name to join on
+            how: "inner", "left", "right", or "outer"
+        """
+        df1 = self.to_pandas()
+        df2 = other.to_pandas()
+        merged = df1.merge(df2, on=on, how=how)
+        return DataDataset.from_pandas(merged)
+
+    def rename(self, mapping: Dict[str, str]) -> "DataDataset":
+        """Rename columns.
+
+        Args:
+            mapping: {old_name: new_name}
+        """
+        self.columns = [mapping.get(c, c) for c in self.columns]
+        return self
+
+    def drop(self, columns: Union[str, List[str]]) -> "DataDataset":
+        """Drop one or more columns."""
+        if isinstance(columns, str):
+            columns = [columns]
+        indices_to_keep = [i for i, c in enumerate(self.columns) if c not in columns]
+        self.data = [[row[i] for i in indices_to_keep] for row in self.data]
+        self.columns = [c for c in self.columns if c not in columns]
+        return self
+
+    def dropna(self) -> "DataDataset":
+        """Drop rows with any None values."""
+        self.data = [row for row in self.data if all(v is not None for v in row)]
+        return self
+
+    def fillna(self, value: Any) -> "DataDataset":
+        """Fill None values with a constant."""
+        self.data = [[v if v is not None else value for v in row] for row in self.data]
+        return self
+
+    def unique(self, column: str) -> List[Any]:
+        """Return unique values in a column."""
+        col_idx = self.columns.index(column)
+        return list(set(row[col_idx] for row in self.data))
+
+    def shape(self) -> Tuple[int, int]:
+        """Return (n_rows, n_columns)."""
+        return (len(self.data), len(self.columns))
+
+    def iloc(self, row_idx: int) -> List[Any]:
+        """Get row by integer index."""
+        return self.data[row_idx]
+
+    def apply(self, fn: Callable, column: Optional[str] = None) -> "DataDataset":
+        """Apply a function to a column (or every cell).
+
+        Args:
+            fn: function to apply
+            column: if specified, apply to that column only; else every cell
+        """
+        if column:
+            col_idx = self.columns.index(column)
+            for row in self.data:
+                row[col_idx] = fn(row[col_idx])
+        else:
+            self.data = [[fn(v) for v in row] for row in self.data]
+        return self
+
+    def copy(self) -> "DataDataset":
+        """Return a deep copy."""
+        import copy as _copy
+        return _copy.deepcopy(self)
+
+    def __len__(self) -> int:
+        return len(self.data)
+
+    def __getitem__(self, key):
+        """Dict-like column access: ds['age'] returns list of values."""
+        if isinstance(key, str) and key in self.columns:
+            col_idx = self.columns.index(key)
+            return [row[col_idx] for row in self.data]
+        if isinstance(key, int):
+            return self.data[key]
+        raise KeyError(f"[WHAT] Key {key!r} not found\n[WHY] Available columns: {self.columns}")
 
     def transform_column(self, name: str, fn: Callable[[Any], Any]) -> "DataDataset":
         """Applies function fn to every value in column name."""
