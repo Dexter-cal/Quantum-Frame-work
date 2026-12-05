@@ -751,6 +751,13 @@ dp_evaluate = _dp_eval
 from .edge_packager import package_for_edge as _package_for_edge
 package_for_edge = _package_for_edge
 
+# v1.8.20: Benchmark dataset downloads with caching
+from .benchmark_downloads import (
+    download_mmlu as _dl_mmlu, download_humaneval as _dl_humaneval,
+    download_gsm8k as _dl_gsm8k, download_glue as _dl_glue,
+    list_cached as _bench_list_cached, clear_cache as _bench_clear_cache,
+)
+
 # Model card generator (responsible AI)
 from .model_card import ModelCardGenerator, ModelCardContent
 

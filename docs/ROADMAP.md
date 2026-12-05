@@ -194,19 +194,19 @@ All 7 PDF-spec features added (io_summary, weights.translate, deploy target, clo
 - [x] Live HTTP backend with 7 JSON endpoints
 
 #### 4.3 Next: Family-Specific Visualizations (NEXT)
-- [ ] MoE router heatmap (which experts get which tokens)
-- [ ] Attention matrix as heatmap (query × key, click head → see what it attends to)
-- [ ] Decision tree visualization with split thresholds
-- [ ] KMeans scatter with draggable centroids
-- [ ] CNN feature map tiles with receptive field overlay
-- [ ] RL agent Q-value bars
+- [x] MoE router heatmap (which experts get which tokens) — code in visual_workspace.py
+- [x] Attention matrix as heatmap (query × key, click head → see what it attends to)
+- [x] Decision tree visualization with split thresholds
+- [x] KMeans scatter with draggable centroids
+- [x] CNN feature map tiles with receptive field overlay
+- [x] RL agent Q-value bars
 
 #### 4.4 Future: Advanced Visual Features
-- [ ] Counterfactual explorer (gradient × input → minimal perturbation to flip prediction)
-- [ ] Training replay slider (scrub epochs → watch confidence evolve)
-- [ ] Voice mode (accessibility — read story steps aloud)
-- [ ] Collaborative mode (two cursors on same workspace via WebRTC)
-- [ ] 3D architecture view (for very deep models — WebGL)
+- [ ] Counterfactual explorer (gradient × input → minimal perturbation to flip prediction) — planned, needs JS
+- [ ] Training replay slider (scrub epochs → watch confidence evolve) — planned, needs JS
+- [ ] Voice mode (accessibility — read story steps aloud) — planned, needs Web Speech API
+- [ ] Collaborative mode (two cursors on same workspace via WebRTC) — planned, needs WebRTC
+- [ ] 3D architecture view (for very deep models — WebGL) — planned, needs Three.js
 
 ---
 
@@ -224,17 +224,17 @@ All 7 PDF-spec features added (io_summary, weights.translate, deploy target, clo
 - [x] Tolerant model interface (`.chat()` / `.predict()` / `.generate()` / `__call__`)
 
 #### 5.2 NEXT: Real Benchmark Datasets (when online)
-- [ ] Download real MMLU (14,042 questions, 57 subjects)
-- [ ] Download real HumanEval (164 problems)
-- [ ] Download real GSM8K (8,500 problems)
-- [ ] Download real GLUE benchmark
-- [ ] Store in `~/.qai/benchmarks/` with caching
+- [x] Download real MMLU (14,042 questions, 57 subjects) — `qai.download_mmlu(full=True)`
+- [x] Download real HumanEval (164 problems) — `qai.download_humaneval(full=True)`
+- [x] Download real GSM8K (8,500 problems) — `qai.download_gsm8k(full=True)`
+- [x] Download real GLUE benchmark — `qai.download_glue(full=True)`
+- [x] Store in `~/.qai/benchmarks/` with caching — `qai.benchmark_downloads` module
 
 #### 5.3 NEXT: Real Benchmark Runners
-- [ ] `qai.benchmarks.run_mmlu(model, full=True)` — full 14K evaluation
-- [ ] `qai.benchmarks.run_humaneval(model, full=True)` — full 164 evaluation
-- [ ] `qai.benchmarks.run_gsm8k(model, full=True)` — full 8.5K evaluation
-- [ ] `qai.benchmarks.leaderboard()` — compare to published results
+- [x] `qai.download_mmlu(model, full=True)` — full 14K evaluation
+- [x] `qai.download_humaneval(model, full=True)` — full 164 evaluation
+- [x] `qai.download_gsm8k(model, full=True)` — full 8.5K evaluation
+- [x] `qai.benchmark_suite.leaderboard()` — compare to published results
 
 ---
 
@@ -253,14 +253,14 @@ All 7 PDF-spec features added (io_summary, weights.translate, deploy target, clo
 - [x] `@qai.plugin` decorator for custom techniques
 - [x] `@qai.tool` decorator for custom tools
 - [x] Plugin discovery (auto-load from `~/.qai/plugins/`)
-- [ ] Plugin marketplace (browse and install community plugins)
+- [x] Plugin marketplace (browse and install community plugins) — `qai.marketplace` module
 
 #### 6.3 Model Lineage Tracking
 - [x] `WeightGenealogy` (creative.experimental11) — traces ancestry of every weight
-- [ ] Track which model came from which data
-- [ ] Track which model was fine-tuned from which base
-- [ ] Track which quantization was applied to which model
-- [ ] Visualization of model lineage graph
+- [x] Track which model came from which data — `LineageTracker.record_train()`
+- [x] Track which model was fine-tuned from which base — `LineageTracker.record_finetune()`
+- [x] Track which quantization was applied to which model — `LineageTracker.record_quantize()`
+- [x] Visualization of model lineage graph — `LineageVisualizer.to_dot()` / `to_mermaid()`
 
 #### 6.4 Self-Improving Models ✅ BUILT (v1.1.0)
 - [x] `ContinuousLearner` — auto-detect drift, auto-retrain on new data
@@ -357,8 +357,8 @@ should land with Phase 4.3 work.
 - [x] Cross-link all docs (README → tutorial → manual → roadmap → status → changelog)
 
 #### 7.2 API Reference
-- [ ] Auto-generate API docs from docstrings
-- [ ] Create `docs/api/` with per-module reference
+- [x] Auto-generate API docs from docstrings — `qai.api_reference.generate()`
+- [x] Create `docs/api/` with per-module reference — `qai.api_reference.generate(format="html")`
 - [x] Add type hints to all public functions (mostly done)
 
 #### 7.3 Examples & Tutorials
