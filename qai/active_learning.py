@@ -162,12 +162,27 @@ class ActiveLearningLoop:
     # Internals
     # ------------------------------------------------------------------
     def _compute_scores(self, candidate_indices: List[int]) -> np.ndarray:
-        """Compute an uncertainty score for each candidate. Higher = more uncertain."""
+        """Compute an uncertainty score for each candidate. Higher = more uncertain.
+
+        Raises RuntimeError if the model doesn't support ``predict_proba``
+        — active learning on random scores is meaningless, so we refuse
+        to silently return random values (the previous implementation
+        fell back to ``np.random.rand()`` which made active learning
+        look like it was working when it wasn't).
+        """
         # Get class probabilities
         proba = self._get_proba(candidate_indices)
         if proba is None:
-            # Can't get probabilities -- fall back to random scores
-            return np.random.rand(len(candidate_indices))
+            raise RuntimeError(
+                "[qai.active_learning] cannot compute uncertainty scores: "
+                "the model doesn't support predict_proba (or it failed). "
+                "Active learning requires probability estimates. Either: "
+                "(1) use a model that supports predict_proba (most "
+                "classifiers do), (2) wrap your model with qai.ConfidenceCalibrator, "
+                "or (3) use a different acquisition strategy. The previous "
+                "implementation fell back to random scores, which made "
+                "active learning meaningless — that was a simulation."
+            )
         if self.strategy == "uncertainty":
             # 1 - max class probability (high when model is unsure)
             return 1.0 - np.max(proba, axis=1)
@@ -186,7 +201,10 @@ class ActiveLearningLoop:
                 entropy = -np.sum(proba * np.where(proba > 0, np.log(proba), 0), axis=1)
             return entropy
         else:
-            return np.random.rand(len(candidate_indices))
+            raise ValueError(
+                f"[qai.active_learning] unknown strategy {self.strategy!r}. "
+                f"Use 'uncertainty', 'margin', or 'entropy'."
+            )
 
     def _get_proba(self, candidate_indices: List[int]) -> Optional[np.ndarray]:
         """Get class probabilities for the candidate samples.

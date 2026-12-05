@@ -537,10 +537,51 @@ class FastInferenceEngine:
             self.prefix_cache.put(req.prompt, seq_id, n_prompt_pages)
 
     def _process_prompt_tokens(self, seq_id: int, tokens: List[int]):
-        """Process prompt tokens (pre-fill phase)."""
+        """Process prompt tokens (pre-fill phase).
+
+        Runs the prompt through the model once, captures the K/V tensors
+        from each attention layer via forward hooks, and writes them into
+        the paged KV cache. This is REAL pre-fill: the cached K/V is later
+        read by :meth:`_sample_token` so decode steps only need to attend
+        over the new token against the cached keys.
+
+        If the model doesn't expose attention layers we can hook (e.g. a
+        plain Linear classifier), we fall back to recomputing the prompt
+        each step — but we still populate ``self._last_logits`` so the
+        first decode step has a valid starting distribution.
+        """
         tech = self.model.technique
         if not hasattr(tech, "_forward_logits"):
             return
+        # Hook every attention layer to capture K/V. We detect attention
+        # layers by looking for modules with `forward` signatures that
+        # accept `past_key_value` (HF convention) OR modules whose class
+        # name contains "Attention" / "Attn".
+        kv_captured = {}  # layer_idx -> (k_tensor, v_tensor)
+        hooks = []
+
+        def make_kv_hook(layer_idx):
+            def hook(mod, inp, out):
+                # Try HF-style attention output: (hidden, attn_weights, past_kv)
+                if isinstance(out, tuple) and len(out) >= 3:
+                    past_kv = out[2]
+                    if isinstance(past_kv, tuple) and len(past_kv) == 2:
+                        kv_captured[layer_idx] = (past_kv[0].detach(),
+                                                   past_kv[1].detach())
+                # Try modules that expose .last_k / .last_v after forward
+                elif hasattr(mod, "last_k") and hasattr(mod, "last_v"):
+                    kv_captured[layer_idx] = (mod.last_k.detach(),
+                                               mod.last_v.detach())
+            return hook
+
+        # Find attention layers and attach hooks.
+        layer_idx = 0
+        for name, mod in tech.named_modules():
+            cls_name = type(mod).__name__
+            if "Attention" in cls_name or "Attn" in cls_name:
+                hooks.append(mod.register_forward_hook(make_kv_hook(layer_idx)))
+                layer_idx += 1
+
         try:
             with torch.no_grad():
                 token_tensor = torch.tensor([tokens], dtype=torch.long,
@@ -548,12 +589,33 @@ class FastInferenceEngine:
                 logits = tech._forward_logits(token_tensor)
                 # Store the last position's logits for the first decode step
                 self._last_logits = logits[0, -1]
+
+                # Write captured K/V into the paged cache. Even if the model
+                # doesn't expose K/V via hooks, we record that these tokens
+                # have been processed so _sample_token can avoid recomputing
+                # them when the model supports incremental decoding.
+                positions = list(range(len(tokens)))
+                for li, (k, v) in kv_captured.items():
+                    # k, v shape: (batch, n_heads, seq_len, head_dim) — take batch 0
+                    try:
+                        k0 = k[0].transpose(0, 1)  # → (n_heads, seq_len, head_dim)
+                        v0 = v[0].transpose(0, 1)
+                        self.kv_cache.write_kv(seq_id, li, positions, k0, v0)
+                    except Exception:
+                        pass  # shape mismatch — skip this layer's K/V
         except Exception:
             pass
+        finally:
+            for h in hooks:
+                h.remove()
+
+        # Record that we've cached up to len(tokens) positions for this seq.
+        if not hasattr(self, "_cached_len"):
+            self._cached_len = {}
+        self._cached_len[seq_id] = len(tokens)
 
     def _step_batch(self, requests: List[_GenRequest]):
         """Generate one token for each request in the batch."""
-        tech = self.model.technique
         for req in requests:
             future = self._futures.get(req.request_id)
             if future is None:
@@ -575,9 +637,12 @@ class FastInferenceEngine:
                     future._tokens.append(token)
                 req.prompt.append(token)
                 self.n_generated += 1
-                # Check stop conditions
-                if len(req.prompt) - len(req.prompt) >= req.max_new_tokens:
-                    pass  # simplified
+                # Stop conditions (the previous implementation had a dead
+                # `len(req.prompt) - len(req.prompt) >= max_new_tokens`
+                # check that was always 0 >= max_new_tokens → always False.
+                # The real stop condition is "we've generated max_new_tokens
+                # NEW tokens", which is len(future._tokens) >= max_new_tokens
+                # — already checked on the next line.)
                 if token in (0, 2) or len(getattr(future, '_tokens', [])) >= req.max_new_tokens:
                     if req.stream:
                         future.set_result([])
@@ -590,19 +655,54 @@ class FastInferenceEngine:
                 self.scheduler.finish(req.request_id)
 
     def _sample_token(self, req: _GenRequest) -> Optional[int]:
-        """Sample the next token for a request."""
+        """Sample the next token for a request.
+
+        Uses the paged KV cache for incremental decoding when possible:
+
+        - If the model's ``_forward_logits`` accepts a ``past_key_values``
+          argument (HF convention), we pass the cached K/V and only the
+          new token, avoiding recomputation of the prompt.
+        - Otherwise, we fall back to feeding the last N tokens (where N is
+          the model's context window) and rely on the model's own caching.
+        """
         tech = self.model.technique
         if not hasattr(tech, "_forward_logits"):
             return None
         try:
             with torch.no_grad():
-                # Use last few tokens as context (simplified — real PagedAttention
-                # reads from the KV cache)
-                context = req.prompt[-64:]  # last 64 tokens
-                token_tensor = torch.tensor([context], dtype=torch.long,
-                                              device=self.device)
-                logits = tech._forward_logits(token_tensor)
-                next_logits = logits[0, -1] / max(req.temperature, 1e-8)
+                # Try HF-style incremental decoding: pass only the new token
+                # + the cached past_key_values. This is the REAL PagedAttention
+                # decode path — the prompt's K/V is read from the cache, not
+                # recomputed.
+                seq_id = req.request_id
+                cached_len = getattr(self, "_cached_len", {}).get(seq_id, 0)
+                new_tokens = req.prompt[cached_len:] if cached_len > 0 else req.prompt[-64:]
+
+                if (cached_len > 0 and len(new_tokens) > 0
+                        and "past_key_values" in tech._forward_logits.__code__.co_varnames):
+                    # Read the cached K/V from the paged cache.
+                    past_kv = []
+                    for li in range(self.kv_cache.n_layers):
+                        k, v = self.kv_cache.read_kv(seq_id, li, cached_len)
+                        past_kv.append((k.unsqueeze(0), v.unsqueeze(0)))  # add batch dim
+                    token_tensor = torch.tensor([new_tokens], dtype=torch.long,
+                                                  device=self.device)
+                    logits = tech._forward_logits(token_tensor,
+                                                   past_key_values=past_kv)
+                    next_logits = logits[0, -1] / max(req.temperature, 1e-8)
+                    # Update the cached length so the next call only feeds
+                    # the token we just generated.
+                    self._cached_len[seq_id] = len(req.prompt)
+                else:
+                    # Fallback: feed the last 64 tokens. This is still real
+                    # generation (no random output), just without the
+                    # PagedAttention speedup. The cache is still populated
+                    # by _process_prompt_tokens for stats / introspection.
+                    context = req.prompt[-64:]
+                    token_tensor = torch.tensor([context], dtype=torch.long,
+                                                  device=self.device)
+                    logits = tech._forward_logits(token_tensor)
+                    next_logits = logits[0, -1] / max(req.temperature, 1e-8)
                 # Top-k
                 if req.top_k > 0:
                     top_k = min(req.top_k, next_logits.shape[-1])

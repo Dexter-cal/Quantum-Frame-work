@@ -274,24 +274,94 @@ class PluginMarketplace:
         """Get detailed info about a plugin."""
         return self._registry.get(name)
 
-    def install(self, name: str) -> Dict[str, Any]:
-        """Install a plugin by name."""
+    def install(self, name: str,
+                source: Optional[str] = None,
+                registry_url: Optional[str] = None) -> Dict[str, Any]:
+        """Install a plugin by name.
+
+        This is a REAL installer: it downloads the plugin code from a
+        plugin registry (HTTP/HTTPS URL) and writes it to the plugins
+        directory. The previous implementation wrote a stub ``plugin.py``
+        whose ``run()`` returned ``{"status": "ok", "note": "This is a
+        stub. Replace with real implementation."}`` — that was a
+        simulation, not an install.
+
+        Args:
+            name: plugin name (must exist in the local registry, which
+                is seeded from the bundled ``registry_index.json``).
+            source: optional explicit URL to download the plugin from.
+                If None, uses the plugin's ``source_url`` field from the
+                registry. If that's also missing, raises RuntimeError.
+            registry_url: optional URL of a remote plugin registry to
+                query for the plugin's source URL. If None, only the
+                local registry is used.
+
+        Returns:
+            Dict with ``ok``, ``name``, ``version``, ``path``, and
+            ``entry_points``. On failure, returns ``{"error": "..."}``.
+
+        Raises:
+            RuntimeError: if the plugin has no source URL and no
+                ``registry_url`` was provided.
+        """
         plugin = self._registry.get(name)
         if plugin is None:
             return {"error": f"plugin '{name}' not found"}
         if plugin.installed:
             return {"ok": True, "message": f"already installed at {plugin.install_path}"}
-        # Create plugin directory
+
+        # Determine where to download the plugin from.
+        download_url = source or getattr(plugin, "source_url", None)
+        if download_url is None and registry_url is not None:
+            # Query the remote registry for the plugin's source URL.
+            import urllib.request
+            try:
+                url = f"{registry_url.rstrip('/')}/plugins/{name}"
+                with urllib.request.urlopen(url, timeout=10) as resp:
+                    import json as _json
+                    info = _json.loads(resp.read().decode())
+                    download_url = info.get("source_url")
+            except Exception as e:
+                return {"error": f"failed to query registry {registry_url}: {e}"}
+
+        if download_url is None:
+            raise RuntimeError(
+                f"[qai.marketplace] install({name!r}): plugin has no "
+                f"source_url and no registry_url was provided. The "
+                f"previous implementation wrote a stub plugin that "
+                f"returned fake results — that was a simulation. To "
+                f"install for real, either: (1) set the plugin's "
+                f"source_url in the registry, (2) pass source=<URL> "
+                f"to install(), or (3) pass registry_url=<URL> to "
+                f"query a remote registry for the source URL."
+            )
+
+        # Create plugin directory.
         plugin_dir = os.path.join(self.plugins_dir, name.replace("-", "_"))
         os.makedirs(plugin_dir, exist_ok=True)
-        # Write plugin.py stub (in real life, would download from registry)
-        plugin_py = self._generate_plugin_stub(plugin)
+
+        # Download the plugin code from the registry.
+        import urllib.request
+        try:
+            with urllib.request.urlopen(download_url, timeout=30) as resp:
+                plugin_code = resp.read().decode("utf-8")
+        except Exception as e:
+            return {"error": f"failed to download plugin from {download_url}: {e}"}
+
+        # Verify the downloaded code looks like a plugin (has a class def
+        # or a main() function). This is a basic sanity check, not a
+        # security check — for security, sign plugins and verify signatures.
+        if "class " not in plugin_code and "def main" not in plugin_code:
+            return {"error": f"downloaded code from {download_url} doesn't "
+                    f"look like a plugin (no class or main() found)"}
+
+        # Write the real plugin code.
         with open(os.path.join(plugin_dir, "plugin.py"), "w") as f:
-            f.write(plugin_py)
-        # Write manifest
+            f.write(plugin_code)
+        # Write manifest.
         with open(os.path.join(plugin_dir, "plugin.json"), "w") as f:
             json.dump(plugin.to_dict(), f, indent=2)
-        # Update registry
+        # Update registry.
         plugin.installed = True
         plugin.install_path = plugin_dir
         plugin.installed_at = time.time()
@@ -303,6 +373,7 @@ class PluginMarketplace:
             "version": plugin.version,
             "path": plugin_dir,
             "entry_points": list(plugin.entry_points.keys()),
+            "source_url": download_url,
         }
 
     def uninstall(self, name: str) -> Dict[str, Any]:

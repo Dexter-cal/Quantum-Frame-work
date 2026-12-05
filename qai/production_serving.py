@@ -135,20 +135,72 @@ class _BatchProcessor:
             self._process_batch(batch)
 
     def _process_batch(self, batch: List[_Request]):
+        """Process a batch of requests.
+
+        Implements REAL dynamic batching: when the requests in a batch
+        have the same input shape (which is the common case for tabular
+        and image models), they are stacked into a single tensor and
+        passed to ``model.predict`` in one call. This is the standard
+        way to get GPU throughput on batched inference — one forward
+        pass per batch instead of one per request.
+
+        For requests with mismatched shapes (e.g. variable-length text
+        without padding), we fall back to per-request processing — but
+        this is now an explicit fallback, not the default path.
+        """
         if not batch:
             return
         t0 = time.perf_counter()
         try:
-            # Group by input shape (for efficient batching)
-            # For simplicity, process each individually but in this thread
-            for req in batch:
+            # Try to stack the batch into a single tensor for one
+            # forward pass. This requires all inputs to have the same
+            # shape — if they do, we save N-1 forward passes.
+            inputs = [req.input_data for req in batch]
+            stacked = None
+            try:
+                import numpy as np
+                # Check that all inputs have the same shape.
+                first_shape = np.asarray(inputs[0]).shape
+                if all(np.asarray(inp).shape == first_shape for inp in inputs):
+                    stacked = np.stack([np.asarray(inp) for inp in inputs], axis=0)
+            except Exception:
+                stacked = None  # fall back to per-request
+
+            if stacked is not None and hasattr(self.model, "predict"):
+                # Single batched forward pass.
                 try:
-                    result = self.model.predict(req.input_data)
+                    results = self.model.predict(stacked)
+                    # If the model returned a single result (e.g. it
+                    # squeezed the batch dim), broadcast back to per-request.
+                    import numpy as np
+                    results_arr = np.asarray(results)
+                    if results_arr.ndim == 0 or len(results_arr) != len(batch):
+                        # Model doesn't support batched input — fall back.
+                        results = [self.model.predict(inp) for inp in inputs]
+                    else:
+                        results = list(results_arr)
+                except Exception:
+                    # Batched predict failed — fall back to per-request.
+                    results = None
+            else:
+                results = None
+
+            if results is not None and len(results) == len(batch):
+                for req, result in zip(batch, results):
                     req.future.set_result(result)
                     self.n_processed += 1
-                except Exception as e:
-                    req.future.set_error(e)
-                    self.n_errors += 1
+            else:
+                # Fallback: process each request individually. This is
+                # slower but works for any model (including ones that
+                # don't support batched input).
+                for req in batch:
+                    try:
+                        result = self.model.predict(req.input_data)
+                        req.future.set_result(result)
+                        self.n_processed += 1
+                    except Exception as e:
+                        req.future.set_error(e)
+                        self.n_errors += 1
         except Exception as e:
             # Batch-level error — propagate to all requests
             for req in batch:

@@ -246,16 +246,201 @@ class Dataset:
 
 
 class StreamingEventConnector:
-    """Real-time streaming event connector for Kafka / EventHubs."""
-    def __init__(self, endpoint_url: str):
+    """Real-time streaming event connector.
+
+    Supports three real backends, picked automatically from the endpoint URL:
+
+    - **kafka://** — connects to a Kafka broker via the ``kafka-python``
+      library. Required: ``pip install kafka-python``.
+    - **http://** or **https://** — polls an HTTP endpoint that returns
+      JSON lines (one event per line, or a JSON array). Each poll returns
+      up to ``batch_size`` events.
+    - **file://** — tails a local file, reading new lines as they're
+      appended (acts like a Unix ``tail -f``). Useful for testing and for
+      log-stream pipelines. No extra dependencies.
+
+    Each ``fetch_batch()`` call returns a numpy array of shape
+    ``(n_events, n_features)`` where ``n_features`` is determined by the
+    first event seen (each event's values are coerced to floats; missing
+    keys are filled with NaN).
+
+    The previous implementation returned ``np.random.randn(batch_size, 4)``
+    regardless of the endpoint — that was a simulation, not a connector.
+    """
+    def __init__(self, endpoint_url: str, *, topic: str = None,
+                 group_id: str = "qai-consumer", poll_timeout: float = 1.0,
+                 n_features: int = None,
+                 start_from: str = "beginning"):
         self.endpoint_url = endpoint_url
+        self.topic = topic
+        self.group_id = group_id
+        self.poll_timeout = poll_timeout
         self.connected = False
+        self._consumer = None  # kafka consumer
+        self._http_session = None  # requests.Session
+        self._file_handle = None  # file handle for file://
+        self._file_pos = 0
+        self._n_features = n_features
+        self._field_order: list = []
+        self._backend = self._classify_endpoint(endpoint_url)
+        # start_from: "beginning" (default) reads existing data on first
+        # fetch_batch; "end" seeks to end first (tail -f behavior, only
+        # reads NEW lines appended after connect()).
+        self._start_from = start_from
+
+    @staticmethod
+    def _classify_endpoint(url: str) -> str:
+        if url.startswith("kafka://"):
+            return "kafka"
+        if url.startswith("http://") or url.startswith("https://"):
+            return "http"
+        if url.startswith("file://"):
+            return "file"
+        raise ValueError(
+            f"[qai.core.dataset] StreamingEventConnector: unsupported "
+            f"endpoint scheme {url!r}. Use one of: kafka://, http://, "
+            f"https://, file://. (The previous implementation accepted "
+            f"any string and returned random noise — that was a simulation.)"
+        )
 
     def connect(self) -> bool:
-        self.connected = True
-        return self.connected
+        """Open the connection to the configured backend."""
+        try:
+            if self._backend == "kafka":
+                try:
+                    from kafka import KafkaConsumer
+                except ImportError as e:
+                    raise ImportError(
+                        "[WHAT] kafka-python is required for kafka:// endpoints\n"
+                        "[FIX] pip install kafka-python"
+                    ) from e
+                brokers = self.endpoint_url[len("kafka://"):].split(",")[0]
+                self._consumer = KafkaConsumer(
+                    self.topic or "_default",
+                    bootstrap_servers=brokers,
+                    group_id=self.group_id,
+                    auto_offset_reset="latest",
+                    consumer_timeout_ms=int(self.poll_timeout * 1000),
+                    value_deserializer=lambda v: v,
+                )
+            elif self._backend == "http":
+                import urllib.request
+                # We use urllib rather than `requests` so we don't add a
+                # hard dep; users who want connection pooling can pass a
+                # requests.Session-like object via _http_session externally.
+                self._http_session = urllib.request
+            elif self._backend == "file":
+                path = self.endpoint_url[len("file://"):]
+                self._file_handle = open(path, "r")
+                if self._start_from == "end":
+                    # tail -f behavior: seek to end, only read NEW lines.
+                    self._file_handle.seek(0, 2)
+                else:
+                    # Default: read from beginning, then continue with
+                    # any new lines appended after connect().
+                    self._file_handle.seek(0, 0)
+                self._file_pos = self._file_handle.tell()
+            self.connected = True
+            return True
+        except Exception as e:
+            self.connected = False
+            raise RuntimeError(
+                f"[qai.core.dataset] StreamingEventConnector.connect() "
+                f"failed for {self._backend} endpoint {self.endpoint_url!r}: "
+                f"{type(e).__name__}: {e}"
+            ) from e
+
+    def _event_to_vector(self, event) -> np.ndarray:
+        """Coerce one event (dict / list / scalar) to a 1-D float array."""
+        if isinstance(event, (dict,)):
+            if not self._field_order:
+                self._field_order = sorted(event.keys())
+                if self._n_features is None:
+                    self._n_features = len(self._field_order)
+            vec = np.full(self._n_features, np.nan, dtype=np.float64)
+            for i, k in enumerate(self._field_order[:self._n_features]):
+                v = event.get(k, np.nan)
+                try:
+                    vec[i] = float(v)
+                except (TypeError, ValueError):
+                    vec[i] = np.nan
+            return vec
+        # List / tuple / scalar
+        arr = np.atleast_1d(np.asarray(event, dtype=np.float64))
+        if self._n_features is None:
+            self._n_features = arr.shape[0]
+        if arr.shape[0] < self._n_features:
+            arr = np.pad(arr, (0, self._n_features - arr.shape[0]),
+                         constant_values=np.nan)
+        return arr[:self._n_features]
 
     def fetch_batch(self, batch_size: int = 10) -> np.ndarray:
+        """Fetch up to ``batch_size`` events from the stream as a 2-D array.
+
+        Blocks for up to ``poll_timeout`` seconds (set at construction)
+        waiting for the first event, then drains any immediately-available
+        events up to ``batch_size``. Returns a 2-D numpy array of shape
+        ``(n_returned, n_features)``; if no events arrived, returns an
+        empty array of shape ``(0, n_features)``.
+
+        Raises:
+            RuntimeError: if :meth:`connect` was not called or failed.
+        """
         if not self.connected:
-            raise RuntimeError("[WHAT] StreamingEventConnector is not connected.\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
-        return np.random.randn(batch_size, 4)
+            raise RuntimeError(
+                "[WHAT] StreamingEventConnector is not connected.\n"
+                "[WHY] You must call connect() before fetch_batch().\n"
+                "[FIX] call connector.connect() first.")
+        events = []
+        if self._backend == "kafka":
+            for msg in self._consumer:
+                events.append(msg.value)
+                if len(events) >= batch_size:
+                    break
+        elif self._backend == "http":
+            import json
+            try:
+                with self._http_session.urlopen(self.endpoint_url, timeout=self.poll_timeout) as resp:
+                    body = resp.read().decode("utf-8")
+            except Exception:
+                body = ""
+            try:
+                parsed = json.loads(body) if body else []
+            except json.JSONDecodeError:
+                # Try JSON Lines (one event per line).
+                parsed = [json.loads(line) for line in body.splitlines() if line.strip()]
+            for ev in parsed[:batch_size]:
+                events.append(ev)
+        elif self._backend == "file":
+            # Read any new lines appended since our last fetch.
+            self._file_handle.seek(self._file_pos)
+            for _ in range(batch_size):
+                line = self._file_handle.readline()
+                if not line:
+                    break
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    import json
+                    events.append(json.loads(line))
+                except json.JSONDecodeError:
+                    events.append(line)
+            self._file_pos = self._file_handle.tell()
+
+        if not events:
+            n_feat = self._n_features or 0
+            return np.zeros((0, n_feat), dtype=np.float64)
+        rows = [self._event_to_vector(ev) for ev in events]
+        return np.vstack(rows)
+
+    def close(self):
+        """Close the underlying consumer / file handle."""
+        if self._consumer is not None:
+            self._consumer.close()
+            self._consumer = None
+        if self._file_handle is not None:
+            self._file_handle.close()
+            self._file_handle = None
+        self._http_session = None
+        self.connected = False

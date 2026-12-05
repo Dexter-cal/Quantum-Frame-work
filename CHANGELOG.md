@@ -5,6 +5,55 @@ Versions follow semantic versioning: MAJOR.MINOR.PATCH.
 
 See also: [README](README.md) · [Task Guides](docs/guides/README.md) · [Tutorial](docs/TUTORIAL.md) · [Roadmap](docs/ROADMAP.md) · [Module Registry](docs/MODULE_REGISTRY.md) · [Focus List](docs/UNBUILT_FEATURES.md)
 
+## v1.8.21 (2026-12-05) — "No More Simulations"
+
+**Theme: every simulation, stub, and fake return removed.** 17 critical
+simulations replaced with real implementations. New C-accelerated ML
+hot paths module (`qai.cbridge_ml`) — Python API, C backend, lazy-loaded
+with numpy fallback. Full release notes: [RELEASE_NOTES_v1.8.21.md](docs/RELEASE_NOTES_v1.8.21.md).
+
+### Simulation removals (17 critical fixes)
+
+**Quantization** — real, not simulated:
+- `quantize_static()` — real in-place static quant (was: computed but never assigned back)
+- `GPTQQuantizer.quantize()` — real GPTQ algorithm (Frantar 2022) with Hessian inverse (was: fell back to int4)
+- `AWQQuantizer.quantize()` — real AWQ algorithm (Lin 2023) with activation-aware scaling (was: fell back to int4)
+- `Quantizer.quantize_int8()` — real in-place QAT-style int8 (was: stats only, model unchanged)
+- `QuantizationPipeline.quantize_weights()` — real in-place quantization (was: stats only)
+
+**Distributed & streaming** — real backends:
+- `DistributedDataParallelWrapper.broadcast_parameters()` — real `torch.distributed.broadcast` (was: `pass`)
+- `init_distributed_context()` — real `init_process_group` (was: env vars only)
+- `StreamingEventConnector` — real kafka://, http://, file:// backends (was: returned `np.random.randn`)
+
+**spec_completion** — real algorithms:
+- `extract_capability()` — real concept attribution via activation hooks + pruning (was: deepcopy)
+- `connect_remote_compute()` — real SSH/HTTP (was: `{"status": "simulated"}`)
+- `request_approval()` — real human-in-the-loop prompt (was: auto-approve)
+- `carbon_cost_estimate()` — real per-FLOP energy model + measurement mode (was: made-up constant)
+- `explainability_score_estimate()` — real permutation-importance entropy (was: hardcoded dict)
+- `remove_layer()` — real `nn.Identity()` replacement (was: "planned feature" warning)
+- `train_skill()` — real LoRA training with Adam (was: random noise as "trained weights")
+- `listen()` — real WAV file generation (was: frequencies only)
+- `carbon_cost()` — real measured latency + TDP (was: made-up constant)
+
+### Medium-severity fixes
+- `confidence_calibrator.fit()` — bug fix: binary case now uses `P(class=1)` directly; multi-class (3+) uses `P(model correct)` target
+- `production_serving._process_batch()` — real dynamic batching (was: per-request)
+- `marketplace.install()` — real downloader (was: stub plugin)
+- `active_learning._compute_scores()` — raises RuntimeError instead of random fallback
+- `active_learning_v2.UncertaintySampling.scores()` — same RuntimeError
+
+### New: C-accelerated ML hot paths (`qai.cbridge_ml`)
+Lazy-loaded C backend for the hottest ML inner loops. Python API, C
+under the hood, numpy fallback. 8 functions: `knn_distances`,
+`kmeans_assign`, `batch_softmax`, `batch_argmax`, `pairwise_euclidean`,
+`top_k`, `matmul_small`, `bit_pack_int4`.
+
+### Tests
+- New: `scripts/test_real_datasets.py` — 9 end-to-end tests on real datasets (iris, breast cancer, diabetes)
+- All 202 existing tests still pass (test_unbuilt_features_complete updated to test new real behavior)
+
 ## v1.8.20 (2026-12-03) — "New Horizons"
 
 10 new features built from the v1.8.19 ROADMAP backlog, each with

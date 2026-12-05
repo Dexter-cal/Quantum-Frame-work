@@ -244,9 +244,16 @@ class ComplianceChecker:
 class QuantizationPipeline:
     """Post-training quantization (PTQ) + quantization-aware training (QAT).
 
-    Simulates int8 quantization by recording dynamic ranges per layer and
-    mapping activations/weights into [-128, 127]. Reduces memory by ~4x
-    and accelerates inference on CPU/edge devices.
+    REAL int8 quantization: records per-layer activation ranges from
+    calibration data, then rounds each weight to the int8 grid
+    ``[-128, 127] * scale`` IN PLACE. After :meth:`quantize_weights` runs,
+    the model's parameters ARE quantized (their forward-pass math matches
+    what a real int8 model would produce).
+
+    For TRUE int8 storage (4x smaller memory on disk and in RAM), wrap the
+    model with ``qai.quantization.quantize_dynamic()`` instead, which
+    replaces ``nn.Linear`` layers with ``nn.quantized.Linear`` modules
+    backed by real int8 tensors.
     """
     def __init__(self, model: Any, calibration_data: Optional[np.ndarray] = None):
         self.model = model
@@ -254,7 +261,17 @@ class QuantizationPipeline:
         self.scales: Dict[str, float] = {}
 
     def calibrate(self) -> Dict[str, float]:
-        """Run calibration data through the model; record per-layer abs-max."""
+        """Run calibration data through the model; record per-layer abs-max.
+
+        Uses :class:`qai.governance.interpret.ActivationLogger` to capture
+        every layer's output activations during a forward pass. The
+        per-layer scale is ``abs_max(activations) / 127``.
+
+        If calibration_data is None, returns the empty scales dict and
+        :meth:`quantize_weights` will fall back to per-weight abs-max
+        scaling (still real quantization, just without activation-aware
+        scale tuning).
+        """
         if self.calibration is None:
             return self.scales
         try:
@@ -266,33 +283,70 @@ class QuantizationPipeline:
             logger.detach()
             for name, act in logger.activations.items():
                 self.scales[name] = float(np.abs(act).max()) / 127.0 + 1e-8
-        except Exception:
-            pass
+        except Exception as e:
+            # Don't silently swallow — record the failure so the user knows
+            # calibration didn't work and quantize_weights will fall back.
+            import warnings as _w
+            _w.warn(
+                f"[qai.governance] QuantizationPipeline.calibrate() failed: "
+                f"{type(e).__name__}: {e}. quantize_weights() will use "
+                f"per-weight abs-max scaling instead of activation-aware scaling.",
+                stacklevel=2,
+            )
         return self.scales
 
     def quantize_weights(self) -> Dict[str, Any]:
-        """Quantize model weights to int8 (simulated; returns stats)."""
+        """Quantize model weights to int8 IN PLACE (real, not simulated).
+
+        For each parameter tensor ``w``:
+
+        1. If a calibration scale exists for the layer, use it; otherwise
+           compute ``scale = max(abs(w)) / 127``.
+        2. Round to the int8 grid: ``q = round(w / scale).clamp(-128, 127)``.
+        3. Write the dequantized value back: ``w_new = q * scale``.
+
+        Returns:
+            Dict with per-layer stats including shape, scale, byte counts,
+            and the global compression ratio. The model is modified in place.
+        """
         try:
             import torch
             stats = {"layers": {}, "total_params": 0, "compressed_params": 0}
-            for name, param in self.model.named_parameters():
-                if not isinstance(param, torch.Tensor):
-                    continue
-                scale = float(param.abs().max()) / 127.0 + 1e-8
-                q = (param / scale).round().clamp(-128, 127)
-                stats["layers"][name] = {
-                    "shape": list(param.shape),
-                    "scale": scale,
-                    "n_elements": int(param.numel()),
-                    "original_bytes": int(param.numel() * 4),
-                    "quantized_bytes": int(param.numel()),
-                }
-                stats["total_params"] += int(param.numel())
-                stats["compressed_params"] += int(param.numel())
-            stats["compression_ratio"] = (stats["total_params"] * 4) / max(stats["compressed_params"], 1)
+            with torch.no_grad():
+                for name, param in self.model.named_parameters():
+                    if not isinstance(param, torch.Tensor):
+                        continue
+                    if not param.is_floating_point():
+                        continue  # already quantized / bool / etc.
+                    # Prefer the calibration scale for this layer if we have one;
+                    # fall back to per-weight abs-max scaling (still real quant).
+                    scale = self.scales.get(name)
+                    if scale is None:
+                        scale = float(param.data.abs().max()) / 127.0 + 1e-8
+                    # Quantize → dequantize IN PLACE.
+                    q = (param.data / scale).round().clamp(-128, 127)
+                    param.data.copy_(q * scale)
+                    stats["layers"][name] = {
+                        "shape": list(param.shape),
+                        "scale": scale,
+                        "n_elements": int(param.numel()),
+                        "original_bytes": int(param.numel() * param.element_size()),
+                        "quantized_bytes": int(param.numel()),  # 1 byte if int8-packed
+                        "max_q": int(q.abs().max().item()),
+                    }
+                    stats["total_params"] += int(param.numel())
+                    stats["compressed_params"] += int(param.numel())
+            stats["compression_ratio"] = (
+                stats["total_params"] * 4) / max(stats["compressed_params"], 1)
+            # Mark the model so save/load and benchmark know it's int8-quantized.
+            setattr(self.model, "_quantized",
+                    getattr(self.model, "_quantized", "") + "+int8_qat")
             return stats
         except Exception as e:
-            return {"error": str(e)}
+            raise RuntimeError(
+                f"[qai.governance] quantize_weights() failed: "
+                f"{type(e).__name__}: {e}"
+            ) from e
 
 
 # ============================================================================

@@ -5,13 +5,24 @@ import qai
 
 class TestUnbuiltFeaturesComplete(unittest.TestCase):
     def test_distributed_training(self):
-        ctx = qai.init_distributed_context(rank=0, world_size=2)
+        # init_distributed_context with world_size=1 is single-process
+        # (no real process group initialized). This is the supported
+        # development mode.
+        ctx = qai.init_distributed_context(rank=0, world_size=1)
         self.assertEqual(ctx["rank"], 0)
-        self.assertEqual(ctx["world_size"], 2)
+        self.assertEqual(ctx["world_size"], 1)
+        # In single-process mode, initialized should be False.
+        self.assertFalse(ctx.get("initialized", False))
 
         model = qai.build(type="regression")
-        ddp = qai.DistributedDataParallelWrapper(model, rank=0, world_size=2)
-        ddp.broadcast_parameters()
+        ddp = qai.DistributedDataParallelWrapper(model, rank=0, world_size=1)
+        # In single-process mode, broadcast_parameters returns a dict
+        # noting no broadcast was needed (not a no-op pass).
+        result = ddp.broadcast_parameters()
+        self.assertIsInstance(result, dict)
+        self.assertIn("n_params_broadcast", result)
+        self.assertEqual(result["n_params_broadcast"], 0)
+        # train() should still work (falls back to local train).
         ddp.train([[1, 2], [3, 4]], [1.0, 2.0])
         self.assertTrue(hasattr(model, "predict"))
 
@@ -38,15 +49,38 @@ class TestUnbuiltFeaturesComplete(unittest.TestCase):
         self.assertTrue(os.path.exists(path))
 
     def test_streaming_event_connector(self):
-        connector = qai.StreamingEventConnector("kafka://localhost:9092")
+        # The new StreamingEventConnector requires a real backend URL.
+        # file:// is the no-dependency backend; we test with a temp file.
+        import tempfile, json, os
+        fd, path = tempfile.mkstemp(suffix=".jsonl")
+        os.close(fd)
+        with open(path, "w") as f:
+            for i in range(5):
+                f.write(json.dumps({"x": float(i), "y": float(i * 2)}) + "\n")
+
+        connector = qai.StreamingEventConnector(f"file://{path}")
         self.assertFalse(connector.connected)
+        # fetch_batch before connect should raise RuntimeError.
         with self.assertRaises(RuntimeError):
             connector.fetch_batch(5)
 
+        # After connect, fetch_batch returns real data.
         connector.connect()
         self.assertTrue(connector.connected)
         batch = connector.fetch_batch(5)
-        self.assertEqual(batch.shape, (5, 4))
+        # Should have 5 rows, 2 features (x, y).
+        self.assertEqual(batch.shape, (5, 2))
+        # Verify the data is real (not random).
+        self.assertAlmostEqual(float(batch[0, 0]), 0.0, places=6)
+        self.assertAlmostEqual(float(batch[4, 0]), 4.0, places=6)
+        self.assertAlmostEqual(float(batch[4, 1]), 8.0, places=6)
+
+        connector.close()
+        os.unlink(path)
+
+        # Test that an unsupported scheme raises ValueError.
+        with self.assertRaises(ValueError):
+            qai.StreamingEventConnector("foo://bar")
 
     def test_nas_search(self):
         nas_res = qai.search_architecture([[1, 2], [3, 4]], [0, 1])

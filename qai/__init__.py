@@ -16,8 +16,8 @@ quantum circuit simulation, qai.data, qai.runtime, vision, audio, nlp, graph, ti
 from __future__ import annotations
 
 # Formal version
-__version__ = "1.8.20"
-__version_info__ = (1, 8, 20)
+__version__ = "1.8.21"
+__version_info__ = (1, 8, 21)
 
 from .core import build, Model, logic, LogicError, CompatibilityError, InputValidationError
 from .core.logic import save_logic_source, load_logic_source
@@ -497,6 +497,13 @@ from .cbridge import (
     SourceExtractor, MemoryInspector, FastMath, FastLoops,
     SystemCalls as CBridgedSystemCalls, FileOps as CBridgedFileOps,
     CBridgedMethods,
+)
+# C-accelerated ML hot paths (lazy-loaded, falls back to numpy)
+from . import cbridge_ml
+from .cbridge_ml import (
+    knn_distances, kmeans_assign, batch_softmax, batch_argmax,
+    pairwise_euclidean, top_k as cbridge_top_k, matmul_small,
+    bit_pack_int4,
 )
 # Resource budget management (RAM/GPU/time/cost)
 from . import budget as qai_budget

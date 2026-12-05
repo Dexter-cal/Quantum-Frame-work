@@ -255,8 +255,15 @@ class UncertaintySampling(QueryStrategy):
 
         proba = _get_proba(model, X_arr)
         if proba is None:
-            # No probabilities available -- uniform random (still better than nothing)
-            return np.random.rand(n)
+            raise RuntimeError(
+                "[qai.active_learning_v2] UncertaintySampling.scores(): "
+                "the model doesn't support predict_proba (or it failed). "
+                "Active learning on random scores is meaningless — the "
+                "previous implementation fell back to np.random.rand(n), "
+                "which made active learning look like it was working when "
+                "it wasn't. Use a model that supports predict_proba, or "
+                "wrap it with qai.ConfidenceCalibrator."
+            )
 
         proba = np.asarray(proba, dtype=float)
         if proba.ndim == 1:

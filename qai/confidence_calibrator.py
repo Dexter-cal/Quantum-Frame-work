@@ -45,7 +45,14 @@ class ConfidenceCalibrator:
         Args:
             model: a trained qai classifier with predict_proba.
             X_cal: calibration inputs.
-            y_cal: calibration labels (binary 0/1).
+            y_cal: calibration labels (binary 0/1, or multi-class integer
+                labels). For multi-class, the calibrator learns to predict
+                P(model is correct) — i.e. it calibrates the maximum
+                probability against whether the argmax prediction matched
+                the true label.
+
+        Returns:
+            self (for chaining).
         """
         from sklearn.linear_model import LogisticRegression
         from sklearn.isotonic import IsotonicRegression
@@ -53,10 +60,41 @@ class ConfidenceCalibrator:
         probs = self._get_probs(model, X_cal)
         y_cal = np.asarray(y_cal)
 
-        if probs.ndim > 1 and probs.shape[1] > 1:
-            # Multi-class: use the max probability
-            probs = probs.max(axis=1)
-            y_cal = (y_cal == probs.argmax(axis=1) if probs.ndim > 1 else y_cal).astype(int)
+        if probs.ndim > 1 and probs.shape[1] > 2:
+            # Multi-class (3+ classes): calibrate P(model is correct).
+            # BUG FIX (v1.8.21): the previous implementation reassigned
+            # `probs = probs.max(axis=1)` and then tried to call
+            # `probs.argmax(axis=1)` on the now-1-D array (which either
+            # crashed or silently returned the wrong index). It also
+            # OVERWROTE y_cal with the model's own predictions, corrupting
+            # the calibration target.
+            #
+            # Correct behavior: capture the predicted class and the max
+            # probability BEFORE collapsing, then build the binary
+            # "model was correct" target from the TRUE labels.
+            predicted_class = probs.argmax(axis=1)
+            max_probs = probs.max(axis=1)
+            # Binary target: 1 if the model's prediction was correct, 0 otherwise.
+            y_cal_binary = (y_cal == predicted_class).astype(int)
+            # Edge case: if the model got every calibration sample right
+            # (or every one wrong), y_cal_binary has only one class and
+            # the calibrator can't fit. In that case, skip calibration
+            # (the model is either perfect or broken — nothing to learn).
+            if len(np.unique(y_cal_binary)) < 2:
+                # Fall back to identity calibration: return max_probs as-is.
+                from sklearn.isotonic import IsotonicRegression
+                self._calibrator = IsotonicRegression(out_of_bounds="clip")
+                # Fit on a degenerate 2-point dataset so predict() works.
+                self._calibrator.fit([0.0, 1.0], [0.0, 1.0])
+            else:
+                probs = max_probs
+                y_cal = y_cal_binary
+        elif probs.ndim > 1 and probs.shape[1] == 2:
+            # Binary classification: use P(class=1) (the second column).
+            # This is the standard Platt/isotonic path — y_cal stays as
+            # the true binary labels.
+            probs = probs[:, 1]
+        # else: probs is already 1-D (binary classifier returning P(class=1)).
 
         if self.method == "platt":
             self._calibrator = LogisticRegression()

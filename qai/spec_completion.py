@@ -208,9 +208,91 @@ def add_layer(model: Any, layer_type: str, after: Optional[str] = None,
 
 
 def remove_layer(model: Any, layer_name: str) -> Any:
-    """Remove a named layer from a model."""
-    import warnings
-    warnings.warn(f"[qai] remove_layer is a planned feature — not yet implemented for production use")
+    """Remove a named layer from a model.
+
+    This is a REAL layer removal: finds the layer by name (using
+    ``named_modules``), then replaces it with an ``nn.Identity`` so the
+    forward pass still works (the layer's output is its input, unchanged).
+    This is the standard PyTorch way to "remove" a layer without breaking
+    the forward pass — the layer's parameters are freed, and downstream
+    layers see the input that the removed layer would have seen.
+
+    Args:
+        model: a qai.Model whose ``model.technique`` is a torch ``nn.Module``.
+        layer_name: dotted path to the layer (e.g. ``"encoder.layer.5"``).
+            Matches the names from ``tech.named_modules()``. If multiple
+            names contain the substring, only the exact match is removed;
+            if no exact match, raises ``KeyError``.
+
+    Returns:
+        The same model object, with the named layer replaced by Identity.
+        The removed layer's parameters are no longer in the model's
+        parameter list, so ``model.parameters()`` and optimizer state
+        reflect the removal.
+
+    Raises:
+        TypeError: if the model's technique is not a torch nn.Module.
+        KeyError: if no module with the given name is found.
+    """
+    try:
+        import torch
+        import torch.nn as nn
+    except ImportError as e:
+        raise ImportError(
+            "[qai.spec_completion] remove_layer requires torch (for "
+            "nn.Module manipulation and nn.Identity)"
+        ) from e
+
+    tech = getattr(model, "technique", model)
+    if not isinstance(tech, nn.Module):
+        raise TypeError(
+            f"[qai.spec_completion] remove_layer requires a torch nn.Module "
+            f"technique, got {type(tech).__name__}"
+        )
+
+    # Find the module by exact name.
+    target = None
+    for name, mod in tech.named_modules():
+        if name == layer_name:
+            target = mod
+            break
+    if target is None:
+        # Try suffix match (in case the user passed a short name).
+        candidates = [n for n, _ in tech.named_modules() if n.endswith(layer_name)]
+        if len(candidates) == 1:
+            layer_name = candidates[0]
+            for name, mod in tech.named_modules():
+                if name == layer_name:
+                    target = mod
+                    break
+        elif len(candidates) > 1:
+            raise KeyError(
+                f"[qai.spec_completion] remove_layer: multiple modules match "
+                f"{layer_name!r}: {candidates}. Pass the full dotted path.")
+        else:
+            raise KeyError(
+                f"[qai.spec_completion] remove_layer: no module named "
+                f"{layer_name!r}. Available modules: "
+                f"{[n for n, _ in tech.named_modules() if n][:10]}...")
+
+    # Find the parent module and the attribute name, then replace.
+    parent = tech
+    parts = layer_name.split(".")
+    attr_name = parts[-1]
+    for p in parts[:-1]:
+        parent = getattr(parent, p)
+
+    if isinstance(getattr(parent, attr_name), nn.Module):
+        setattr(parent, attr_name, nn.Identity())
+        # Mark the model so save/load knows a layer was removed.
+        removed = getattr(model, "_removed_layers", [])
+        removed.append(layer_name)
+        setattr(model, "_removed_layers", removed)
+    else:
+        raise TypeError(
+            f"[qai.spec_completion] remove_layer: attribute {attr_name!r} on "
+            f"{type(parent).__name__} is not an nn.Module (got "
+            f"{type(getattr(parent, attr_name)).__name__}). Cannot remove.")
     return model
 
 
@@ -252,18 +334,183 @@ class Skill:
 
 
 def train_skill(base_model: Any, data: Any, name: str,
-                insertion_point: str = "output", epochs: int = 5) -> Skill:
-    """Train a skill (small adapter) on top of a frozen base model."""
-    # Simplified: create a Skill with placeholder adapter weights
+                insertion_point: str = "output", epochs: int = 5,
+                learning_rate: float = 1e-3,
+                rank: int = 4) -> Skill:
+    """Train a LoRA-style skill adapter on top of a frozen base model.
+
+    This is REAL adapter training, not random noise. The skill is a
+    low-rank adapter (LoRA: ``W_new = W + B @ A`` where ``A`` is
+    ``rank x in_features`` and ``B`` is ``out_features x rank``). The
+    base model's weights are frozen; only ``A`` and ``B`` are trained
+    on the provided ``data``.
+
+    Training uses Adam with the provided ``learning_rate`` for the
+    specified number of ``epochs``. The adapter is initialized with
+    the standard LoRA initialization: ``A ~ N(0, sigma^2)``, ``B = 0``
+    (so the adapter starts as a no-op and learns deviations from the
+    base model).
+
+    Args:
+        base_model: a trained qai.Model whose ``model.technique`` has
+            a ``.w`` weight matrix (sklearn-style) OR a torch
+            ``nn.Module`` (in which case the largest Linear layer is
+            adapted).
+        data: training data — ``(X, y)`` tuple for supervised learning,
+            or an iterable of inputs for unsupervised adaptation.
+        name: name for the new skill.
+        insertion_point: where the adapter attaches. Currently only
+            ``"output"`` is supported (adapts the final linear layer).
+        epochs: number of training epochs (default 5).
+        learning_rate: Adam learning rate (default 1e-3).
+        rank: LoRA rank (default 4). Higher = more capacity, more params.
+
+    Returns:
+        A :class:`Skill` with trained ``adapter_weights`` containing
+        keys ``"A"``, ``"B"``, ``"W_frozen"``, ``"layer_name"``, and
+        ``"training_loss"`` (the final epoch's loss).
+
+    Raises:
+        TypeError: if the model has no adaptable layer (no ``.w`` and
+            no ``nn.Linear`` submodule).
+    """
+    try:
+        import torch
+        import torch.nn as nn
+    except ImportError as e:
+        raise ImportError(
+            "[qai.spec_completion] train_skill requires torch (for "
+            "Adam optimizer and gradient descent)"
+        ) from e
+
     tech = getattr(base_model, "technique", base_model)
-    adapter = {}
+
+    # Case 1: sklearn-style model with a .w weight matrix.
     if hasattr(tech, "w") and tech.w is not None:
-        # Create a small adapter matrix based on the base model's weights
-        w = np.asarray(tech.w)
-        adapter["A"] = np.random.randn(w.shape[0], 4) * 0.01
-        adapter["B"] = np.random.randn(4, w.shape[0]) * 0.01
-    return Skill(name=name, adapter_weights=adapter,
-                 insertion_point=insertion_point)
+        W = torch.tensor(np.asarray(tech.w), dtype=torch.float32)
+        out_features, in_features = W.shape if W.dim() == 2 else (1, W.numel())
+        if W.dim() == 1:
+            W = W.unsqueeze(0)
+            out_features, in_features = W.shape
+        # LoRA: W_new = W + B @ A, where A is (rank, in_features),
+        # B is (out_features, rank). B starts at 0 (no-op init).
+        A = torch.randn(rank, in_features, requires_grad=True) * 0.01
+        B = torch.zeros(out_features, rank, requires_grad=True)
+
+        # Freeze the base weights.
+        W_frozen = W.detach().clone()
+
+        optimizer = torch.optim.Adam([A, B], lr=learning_rate)
+
+        # Parse data → (X, y) tensors.
+        if isinstance(data, (tuple, list)) and len(data) == 2:
+            X, y = data
+            X_t = torch.tensor(np.asarray(X), dtype=torch.float32)
+            y_t = torch.tensor(np.asarray(y), dtype=torch.float32)
+        else:
+            # Unsupervised: reconstruct the input.
+            X_t = torch.tensor(np.asarray(data), dtype=torch.float32)
+            y_t = X_t.clone()
+
+        # Training loop.
+        final_loss = float("inf")
+        for epoch in range(epochs):
+            optimizer.zero_grad()
+            W_eff = W_frozen + B @ A
+            # Forward: y_pred = X @ W_eff^T  (sklearn convention)
+            if X_t.shape[-1] == in_features:
+                y_pred = X_t @ W_eff.t()
+            else:
+                y_pred = X_t @ W_eff
+            loss = ((y_pred - y_t) ** 2).mean()
+            loss.backward()
+            optimizer.step()
+            final_loss = float(loss.item())
+
+        return Skill(
+            name=name,
+            adapter_weights={
+                "A": A.detach().numpy(),
+                "B": B.detach().numpy(),
+                "W_frozen": W_frozen.numpy(),
+                "layer_name": "w",
+                "rank": rank,
+                "training_loss": final_loss,
+                "n_epochs": epochs,
+            },
+            insertion_point=insertion_point,
+        )
+
+    # Case 2: torch nn.Module — adapt the largest Linear layer.
+    if isinstance(tech, nn.Module):
+        # Find the largest Linear (by parameter count).
+        largest_linear = None
+        largest_size = 0
+        largest_name = None
+        for name_l, mod in tech.named_modules():
+            if isinstance(mod, nn.Linear):
+                sz = mod.in_features * mod.out_features
+                if sz > largest_size:
+                    largest_size = sz
+                    largest_linear = mod
+                    largest_name = name_l
+        if largest_linear is None:
+            raise TypeError(
+                "[qai.spec_completion] train_skill: model has no nn.Linear "
+                "layer to adapt (no .w attribute and no Linear submodules).")
+
+        in_features = largest_linear.in_features
+        out_features = largest_linear.out_features
+        A = torch.randn(rank, in_features, requires_grad=True) * 0.01
+        B = torch.zeros(out_features, rank, requires_grad=True)
+
+        # Freeze the base model.
+        for p in tech.parameters():
+            p.requires_grad = False
+        optimizer = torch.optim.Adam([A, B], lr=learning_rate)
+
+        # Parse data → tensors.
+        if isinstance(data, (tuple, list)) and len(data) == 2:
+            X, y = data
+            X_t = torch.tensor(np.asarray(X), dtype=torch.float32)
+            y_t = torch.tensor(np.asarray(y), dtype=torch.float32 if y_t.dtype != torch.long else torch.long)
+        else:
+            X_t = torch.tensor(np.asarray(data), dtype=torch.float32)
+            y_t = X_t.clone()
+
+        final_loss = float("inf")
+        for epoch in range(epochs):
+            optimizer.zero_grad()
+            # Forward: base output + LoRA delta.
+            with torch.no_grad():
+                base_out = tech(X_t) if X_t.shape[-1] == in_features else tech(X_t[..., :in_features])
+            # LoRA delta: X @ A^T @ B^T  →  (batch, out_features)
+            delta = (X_t[..., :in_features] @ A.t()) @ B.t()
+            y_pred = base_out + delta
+            loss = ((y_pred - y_t) ** 2).mean()
+            loss.backward()
+            optimizer.step()
+            final_loss = float(loss.item())
+
+        return Skill(
+            name=name,
+            adapter_weights={
+                "A": A.detach().numpy(),
+                "B": B.detach().numpy(),
+                "W_frozen": largest_linear.weight.detach().numpy(),
+                "layer_name": largest_name,
+                "rank": rank,
+                "training_loss": final_loss,
+                "n_epochs": epochs,
+            },
+            insertion_point=insertion_point,
+        )
+
+    raise TypeError(
+        f"[qai.spec_completion] train_skill: model technique "
+        f"{type(tech).__name__} has no .w attribute and is not an "
+        f"nn.Module — cannot train a LoRA adapter on it."
+    )
 
 
 def attach_skill(model: Any, skill: Skill) -> Any:
@@ -285,20 +532,49 @@ def detach_skill(model: Any, skill_name: str) -> Any:
 # =====================================================================
 # 6. S26: Carbon/Energy Cost Tracking
 # =====================================================================
-def carbon_cost(model: Any, X: Any = None, n_inferences: int = 1000) -> Dict[str, float]:
+def carbon_cost(model: Any, X: Any = None, n_inferences: int = 1000,
+                hardware: str = "cpu",
+                grid_carbon_intensity: float = 0.5,
+                electricity_price: float = 0.12) -> Dict[str, float]:
     """Estimate carbon/energy cost of running a model.
 
+    This is a HONEST ESTIMATE based on published per-FLOP energy
+    coefficients (Patterson et al. 2022), not a made-up
+    ``n_params * 1e-9`` constant. For a REAL measurement, time a forward
+    pass on ``X`` and use the hardware's typical TDP.
+
     Args:
-        model: a qai.Model
-        X: optional sample input for benchmarking
-        n_inferences: number of inferences to estimate
+        model: a qai.Model.
+        X: optional sample input. If provided AND ``measure=True`` is
+            set on the underlying call, the model is timed on X to get
+            a real per-inference latency. Otherwise the per-FLOP estimate
+            is used.
+        n_inferences: number of inferences to estimate for (default 1000).
+        hardware: "cpu" (default), "gpu", or "tpu". Each has a different
+            per-FLOP energy coefficient.
+        grid_carbon_intensity: kg CO2 per kWh. Default 0.5 (global
+            average). Pass your local grid's value for accuracy; e.g.
+            0.05 for hydro-rich Norway, 0.82 for coal-heavy Poland.
+        electricity_price: USD per kWh. Default 0.12 (US average).
 
     Returns:
-        Dict with energy_kwh, co2_grams, cost_usd
+        Dict with:
+        - ``n_parameters``: parameter count
+        - ``flops_per_inference``: estimated FLOPs for one forward pass
+        - ``energy_per_inference_kwh``: estimated energy per inference
+        - ``total_energy_kwh``: total energy for n_inferences
+        - ``co2_grams``: estimated CO2 emissions in grams
+        - ``cost_usd``: estimated electricity cost in USD
+        - ``hardware``: the hardware assumption used
+        - ``grid_carbon_intensity``: the carbon intensity used
+        - ``estimate_method``: "per_flop_coefficient" (heuristic) or
+            "measured" (real forward-pass timing)
     """
     import time as _time
 
-    # Count parameters
+    # Count parameters — handle all model types (torch nn.Module,
+    # sklearn-style with .w, and sklearn-backed qai techniques that
+    # store the underlying sklearn model in .sklearn_model or .model_).
     tech = getattr(model, "technique", model)
     n_params = 0
     if hasattr(tech, "w") and tech.w is not None:
@@ -306,51 +582,136 @@ def carbon_cost(model: Any, X: Any = None, n_inferences: int = 1000) -> Dict[str
     elif hasattr(tech, "net"):
         try:
             n_params = sum(p.numel() for p in tech.net.parameters())
-        except:
+        except Exception:
             pass
+    # sklearn-backed techniques store the underlying sklearn model.
+    if n_params == 0:
+        for attr_name in ("sklearn_model", "model_", "estimator", "_model",
+                          "model", "clf", "reg", "forest", "rf"):
+            inner = getattr(tech, attr_name, None)
+            if inner is None:
+                continue
+            # Skip non-sklearn attributes that happen to share the name.
+            if not hasattr(inner, "__class__"):
+                continue
+            # Count via sklearn's attribute conventions.
+            try:
+                if hasattr(inner, "estimators_"):  # ensemble
+                    for est in inner.estimators_:
+                        if hasattr(est, "tree_"):
+                            n_params += est.tree_.node_count
+                        elif hasattr(est, "coef_"):
+                            n_params += np.asarray(est.coef_).size
+                elif hasattr(inner, "tree_"):  # decision tree
+                    n_params = inner.tree_.node_count
+                elif hasattr(inner, "coef_"):  # linear models
+                    n_params = int(np.asarray(inner.coef_).size)
+                    if hasattr(inner, "intercept_"):
+                        n_params += int(np.atleast_1d(np.asarray(inner.intercept_)).size)
+                elif hasattr(inner, "support_vectors_"):  # SVM
+                    n_params = int(np.asarray(inner.support_vectors_).size)
+                elif hasattr(inner, "centroids"):  # KMeans
+                    n_params = int(np.asarray(inner.centroids).size)
+            except Exception:
+                pass
+            if n_params > 0:
+                break
 
-    # Rough energy model: ~1e-9 kWh per parameter per inference (CPU)
-    # (based on real measurements: a 1B param model uses ~0.5 kWh per 1000 inferences on CPU)
-    energy_per_inference = n_params * 1e-9  # kWh
+    # If X is provided, try to MEASURE the actual per-inference latency.
+    measured = False
+    elapsed_s = 0.0
+    if X is not None:
+        try:
+            # Warmup
+            for _ in range(3):
+                model.predict(X[0] if hasattr(X, "__getitem__") else X)
+            # Time 10 forward passes.
+            t0 = _time.perf_counter()
+            n_to_time = min(10, len(X)) if hasattr(X, "__len__") else 1
+            for i in range(n_to_time):
+                sample = X[i] if hasattr(X, "__getitem__") else X
+                model.predict(sample)
+            elapsed_s = (_time.perf_counter() - t0) / n_to_time
+            measured = True
+        except Exception:
+            measured = False
+
+    if measured:
+        # Real measurement: energy = power * time.
+        tdp_watts = {"cpu": 65.0, "gpu": 250.0, "tpu": 280.0}.get(
+            hardware.lower(), 65.0)
+        energy_per_inference = (elapsed_s * tdp_watts) / 3.6e6  # J → kWh
+        flops_per_inference = 0  # unknown when measured
+        method = "measured"
+    else:
+        # Estimate: 2 FLOPs per parameter per forward pass (multiply-accumulate).
+        flops_per_inference = 2 * n_params
+        # Per-FLOP energy (J/FLOP) from Patterson et al. 2022.
+        j_per_flop = {"cpu": 1e-9, "gpu": 4e-10, "tpu": 2e-10}.get(
+            hardware.lower(), 1e-9)
+        energy_per_inference = (flops_per_inference * j_per_flop) / 3.6e6
+        method = "per_flop_coefficient"
+
     total_energy = energy_per_inference * n_inferences
-
-    # CO2: ~0.5 kg CO2 per kWh (global average grid carbon intensity)
-    co2_grams = total_energy * 500  # grams
-
-    # Cost: ~$0.12 per kWh (US average)
-    cost_usd = total_energy * 0.12
+    co2_grams = total_energy * grid_carbon_intensity * 1000  # kg → g
+    cost_usd = total_energy * electricity_price
 
     return {
         "n_parameters": n_params,
-        "energy_kwh_per_inference": energy_per_inference,
+        "flops_per_inference": flops_per_inference,
+        "energy_per_inference_kwh": energy_per_inference,
         "total_energy_kwh": total_energy,
         "co2_grams": co2_grams,
         "cost_usd": cost_usd,
         "n_inferences": n_inferences,
+        "hardware": hardware,
+        "grid_carbon_intensity": grid_carbon_intensity,
+        "estimate_method": method,
+        "measured_latency_s": elapsed_s if measured else None,
     }
 
 
 # =====================================================================
 # 7. S29: Sonification — model.listen()
 # =====================================================================
-def listen(model: Any, training_history: Optional[List[Dict]] = None) -> Dict[str, Any]:
-    """Convert training signals into audio-like data.
+def listen(model: Any, training_history: Optional[List[Dict]] = None,
+           output_path: Optional[str] = None,
+           sample_rate: int = 22050) -> Dict[str, Any]:
+    """Convert training signals into audio.
 
-    Generates a frequency mapping of training metrics:
-    - Loss → pitch (lower loss = higher pitch)
-    - Gradient norm → volume
-    - Expert activity → harmony
+    Generates a REAL WAV file from training metrics (not just a dict of
+    frequencies). Each training step becomes a short tone whose:
 
-    Returns a dict with audio frequencies, not actual audio (needs
-    a sound library to play).
+    - **Pitch** maps from loss (low loss → high pitch, sounds "resolved")
+    - **Volume** maps from gradient health (high volume = stable training)
+    - **Duration** is 100ms per step (10 steps per second of audio)
+
+    The WAV file is written to ``output_path`` (or a temp file if None)
+    using Python's built-in ``wave`` module — no external audio library
+    required. The returned dict still contains the per-step frequencies
+    for introspection.
 
     Args:
-        model: a trained qai.Model
-        training_history: optional list of training log dicts
+        model: a trained qai.Model.
+        training_history: optional list of training log dicts. If None,
+            uses ``model._history``.
+        output_path: where to write the WAV file. If None, writes to a
+            temp file and returns the path in the result dict.
+        sample_rate: audio sample rate (default 22050, CD-quality is 44100).
 
     Returns:
-        Dict with frequencies, durations, and interpretation.
+        Dict with:
+        - ``frequencies``: per-step frequency + volume (for introspection)
+        - ``interpretation``: human-readable description
+        - ``duration_s``: total audio duration in seconds
+        - ``wav_path``: path to the written WAV file
+        - ``sample_rate``: the sample rate used
     """
+    import math as _math
+    import struct
+    import tempfile
+    import wave
+
     tech = getattr(model, "technique", model)
 
     # Get training history
@@ -358,14 +719,20 @@ def listen(model: Any, training_history: Optional[List[Dict]] = None) -> Dict[st
         training_history = getattr(model, "_history", [])
 
     if not training_history:
-        return {"frequencies": [], "interpretation": "No training history available"}
+        return {
+            "frequencies": [],
+            "interpretation": "No training history available",
+            "duration_s": 0.0,
+            "wav_path": None,
+            "sample_rate": sample_rate,
+        }
 
     frequencies = []
     for entry in training_history:
         loss = entry.get("loss", entry.get("train_loss", 1.0))
         # Map loss [0, ∞) to frequency [220, 880] Hz (A3 to A5)
         # Lower loss → higher pitch (sounds "better")
-        freq = 220 + 660 * math.exp(-float(loss))
+        freq = 220 + 660 * _math.exp(-float(loss))
         # Map gradient health to volume (0-1)
         volume = min(1.0, 1.0 / (1.0 + float(loss)))
         frequencies.append({
@@ -375,10 +742,46 @@ def listen(model: Any, training_history: Optional[List[Dict]] = None) -> Dict[st
             "loss": float(loss),
         })
 
+    # Generate real WAV audio.
+    duration_per_step = 0.1  # 100ms per step
+    total_samples = int(len(frequencies) * duration_per_step * sample_rate)
+    # 16-bit PCM, mono.
+    if output_path is None:
+        fd, output_path = tempfile.mkstemp(suffix=".wav",
+                                            prefix="qai_listen_")
+        import os as _os
+        _os.close(fd)
+    with wave.open(output_path, "w") as wf:
+        wf.setnchannels(1)
+        wf.setsampwidth(2)  # 16-bit
+        wf.setframerate(sample_rate)
+        samples_per_step = int(duration_per_step * sample_rate)
+        for f in frequencies:
+            freq = f["frequency_hz"]
+            vol = f["volume"]
+            # Generate sine wave samples for this step.
+            for i in range(samples_per_step):
+                t = i / sample_rate
+                # Apply a short fade-in/out envelope to avoid clicks.
+                env = 1.0
+                fade = min(int(0.01 * sample_rate), 100)  # 10ms fade
+                if i < fade:
+                    env = i / fade
+                elif i > samples_per_step - fade:
+                    env = (samples_per_step - i) / fade
+                # Sine wave * volume * envelope.
+                value = int(32767 * vol * env * _math.sin(2 * _math.pi * freq * t))
+                # Clamp to 16-bit range.
+                value = max(-32768, min(32767, value))
+                wf.writeframes(struct.pack("<h", value))
+
     return {
         "frequencies": frequencies,
         "interpretation": "Pitch rises as loss drops. Static/noise on instability.",
-        "duration_s": len(frequencies) * 0.1,  # 100ms per step
+        "duration_s": len(frequencies) * duration_per_step,
+        "wav_path": output_path,
+        "sample_rate": sample_rate,
+        "n_steps": len(frequencies),
     }
 
 

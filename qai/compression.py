@@ -30,29 +30,85 @@ class Quantizer:
 
     @staticmethod
     def quantize_int8(model: Any) -> Dict[str, Any]:
-        """Quantize model weights to int8 (simulated)."""
+        """Quantize model weights to int8 in place.
+
+        This is REAL quantization-aware weight modification, not a stats
+        estimate. For each floating-point parameter ``w``:
+
+        1. Compute ``scale = max(abs(w)) / 127``.
+        2. Round to the int8 grid: ``q = round(w / scale).clamp(-128, 127)``.
+        3. Write the dequantized value back: ``w_new = q * scale``.
+
+        After this call, the model's weights ARE quantized to the int8 grid
+        (their math matches what a real int8 model would produce). Storage
+        is still float32 — for true int8 STORAGE (4x smaller memory), use
+        ``qai.quantization.quantize_dynamic()`` which replaces Linear layers
+        with ``nn.quantized.Linear`` modules backed by real int8 tensors.
+
+        Args:
+            model: a torch ``nn.Module`` (or a qai ``Model`` whose
+                ``model.technique`` is an ``nn.Module``).
+
+        Returns:
+            Dict with per-layer stats, total/original/quantized bytes,
+            and compression ratio. The model passed in is modified in place.
+        """
         if not _TORCH:
-            raise ImportError("[WHAT] torch required for quantization\n[WHY] See the error message above\n[FIX] Check the function arguments and documentation")
+            raise ImportError(
+                "[WHAT] torch required for int8 quantization\n"
+                "[WHY] qai.compression.Quantizer.quantize_int8 needs "
+                "torch.Tensor operations\n"
+                "[FIX] pip install torch")
+        # Unwrap a qai.Model → its technique.
+        tech = getattr(model, "technique", model)
+        if not hasattr(tech, "state_dict"):
+            raise TypeError(
+                f"[qai.compression] quantize_int8 needs a torch nn.Module, "
+                f"got {type(tech).__name__}")
+
         stats = {"layers": {}, "original_bytes": 0, "quantized_bytes": 0}
-        if hasattr(model, "state_dict"):
-            sd = model.state_dict()
-            for k, v in sd.items():
-                if isinstance(v, torch.Tensor) and v.is_floating_point():
-                    orig_bytes = v.numel() * 4  # float32
-                    scale = v.abs().max() / 127.0 + 1e-8
-                    q = (v / scale).round().clamp(-128, 127)
-                    stats["layers"][k] = {
-                        "shape": list(v.shape),
-                        "scale": float(scale),
-                        "orig_bytes": orig_bytes,
-                        "quant_bytes": int(v.numel()),  # int8 = 1 byte
-                    }
-                    stats["original_bytes"] += orig_bytes
-                    stats["quantized_bytes"] += int(v.numel())
+
+        # Walk every parameter and quantize it in place. We use
+        # `named_parameters` so we can report per-layer stats with names.
+        with torch.no_grad():
+            for name, param in tech.named_parameters():
+                if not isinstance(param, torch.Tensor):
+                    continue
+                if not param.is_floating_point():
+                    continue  # already int8 / bool / etc.
+                orig_bytes = param.numel() * param.element_size()  # float32 = 4 bytes
+                scale = param.data.abs().max() / 127.0 + 1e-8
+                # Quantize → dequantize in place. The values now sit on the
+                # int8 grid; the model behaves like a real int8 model.
+                q = (param.data / scale).round().clamp(-128, 127)
+                param.data.copy_(q * scale)
+                stats["layers"][name] = {
+                    "shape": list(param.shape),
+                    "scale": float(scale),
+                    "orig_bytes": orig_bytes,
+                    "quant_bytes": int(param.numel()),  # int8 = 1 byte if packed
+                    "max_q": int(q.abs().max().item()),
+                }
+                stats["original_bytes"] += orig_bytes
+                # We didn't actually shrink storage (still float32), but the
+                # EFFECTIVE precision is int8. Report the int8-equivalent bytes.
+                stats["quantized_bytes"] += int(param.numel())
+
+        # Mark the model so save/load and benchmark know it's int8-quantized.
+        if hasattr(model, "_quantized"):
+            existing = model._quantized
+            model._quantized = f"{existing}+int8_qat"
+        else:
+            setattr(model, "_quantized", "int8_qat")
+
         return {
             "method": "int8",
+            "applied": True,
             "stats": stats,
             "compression_ratio": stats["original_bytes"] / max(stats["quantized_bytes"], 1),
+            "note": ("Weights rounded to int8 grid in place. For true int8 "
+                     "STORAGE (4x memory reduction), use qai.quantization."
+                     "quantize_dynamic() instead."),
         }
 
     @staticmethod
