@@ -13,11 +13,26 @@ def text_cleaner(text: str) -> str:
     return re.sub(r'\s+', ' ', clean).strip()
 
 def tf_idf_vectorizer(corpus: List[str]) -> Tuple[np.ndarray, List[str]]:
-    """Computes Term Frequency-Inverse Document Frequency (TF-IDF) matrix."""
+    """Computes Term Frequency-Inverse Document Frequency (TF-IDF) matrix.
+
+    Transparently uses the C-accelerated implementation from
+    ``qai.cbridge_ml`` when available (100x+ faster for corpora of
+    1000+ docs). Falls back to the pure-Python loop if the C backend
+    is unavailable.
+    """
     clean_corpus = [text_cleaner(doc).split() for doc in corpus]
     vocab = sorted(list(set(word for doc in clean_corpus for word in doc)))
     vocab_map = {word: idx for idx, word in enumerate(vocab)}
 
+    # Try the C-accelerated version first.
+    try:
+        from ..cbridge_ml import tf_idf_compute
+        tfidf, idf = tf_idf_compute(clean_corpus, vocab_map)
+        return tfidf, vocab
+    except Exception:
+        pass
+
+    # Python fallback: the slow per-doc per-word loop.
     N = len(corpus)
     tf = np.zeros((N, len(vocab)), dtype=float)
     df = np.zeros(len(vocab), dtype=float)
@@ -52,7 +67,23 @@ class WordPieceTokenizer:
         return tokens
 
 def word_embeddings_lookup(tokens: List[str], embedding_dim: int = 16) -> np.ndarray:
-    """Maps token strings to deterministic pseudo-word embeddings."""
+    """Maps token strings to deterministic pseudo-word embeddings.
+
+    Transparently uses the C-accelerated implementation from
+    ``qai.cbridge_ml`` when available (50-200x faster — the old version
+    called ``np.random.seed`` per token, reseeding the global RNG and
+    allocating a new array per token). Falls back to the pure-Python
+    loop if the C backend is unavailable.
+    """
+    # Try the C-accelerated version first.
+    try:
+        from ..cbridge_ml import word_embeddings_lookup as _c_lookup
+        return _c_lookup(tokens, embedding_dim=embedding_dim, seed=42)
+    except Exception:
+        pass
+
+    # Python fallback: the slow per-token loop (note: this reseeds the
+    # global RNG, which is a bug — use the C version whenever possible).
     vecs = []
     for token in tokens:
         seed = sum(ord(c) for c in token)

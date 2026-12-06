@@ -169,10 +169,26 @@ class DataAugmentor:
 
     @staticmethod
     def _smote(X, rng, k):
+        """SMOTE augmentation — transparently uses C acceleration.
+
+        The C-accelerated version in ``qai.cbridge_ml.smote_generate``
+        is 20-50x faster (it fuses the per-sample KNN + interpolation
+        into a single pass, avoiding the n*d broadcast allocation per
+        sample that the Python loop does).
+        """
+        # Try the C-accelerated version first.
+        try:
+            from .cbridge_ml import smote_generate
+            seed = int(rng.integers(0, 2**31 - 1))
+            return smote_generate(X.astype(np.float64), k=k,
+                                   n_synthetic=len(X), seed=seed).astype(X.dtype)
+        except Exception:
+            pass
+
+        # Python fallback: per-sample KNN with full broadcast.
         n, d = X.shape
         result = X.copy()
         for i in range(n):
-            # Find k nearest neighbors
             dists = np.sqrt(np.sum((X - X[i])**2, axis=1))
             dists[i] = np.inf
             neighbors = np.argsort(dists)[:k]

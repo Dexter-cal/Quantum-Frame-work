@@ -16,8 +16,8 @@ quantum circuit simulation, qai.data, qai.runtime, vision, audio, nlp, graph, ti
 from __future__ import annotations
 
 # Formal version
-__version__ = "1.8.21"
-__version_info__ = (1, 8, 21)
+__version__ = "1.8.22"
+__version_info__ = (1, 8, 22)
 
 from .core import build, Model, logic, LogicError, CompatibilityError, InputValidationError
 from .core.logic import save_logic_source, load_logic_source
@@ -504,6 +504,15 @@ from .cbridge_ml import (
     knn_distances, kmeans_assign, batch_softmax, batch_argmax,
     pairwise_euclidean, top_k as cbridge_top_k, matmul_small,
     bit_pack_int4,
+    # v1.8.22 additions — NLP, string, federated, data augmentation, time series
+    levenshtein_distance as cbridge_levenshtein,
+    tf_idf_compute as cbridge_tf_idf,
+    char_build_vocab as cbridge_char_build_vocab,
+    word_embeddings_lookup as cbridge_word_embeddings,
+    krum_select as cbridge_krum,
+    smote_generate as cbridge_smote,
+    image_augment_batch as cbridge_image_augment,
+    lag_features as cbridge_lag_features,
 )
 # Resource budget management (RAM/GPU/time/cost)
 from . import budget as qai_budget

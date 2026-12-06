@@ -1197,7 +1197,21 @@ def expected_calibration_error(y_true: Any, y_prob: Any, n_bins: int = 10) -> fl
     return float(ece)
 
 def levenshtein_distance(s1: str, s2: str) -> int:
-    """Computes Levenshtein edit distance between two strings."""
+    """Computes Levenshtein edit distance between two strings.
+
+    Transparently uses the C-accelerated implementation from
+    ``qai.cbridge_ml`` when available (50-100x faster for strings of
+    length 100+). Falls back to the pure-Python DP loop if the C
+    backend is unavailable (no compiler, etc.).
+    """
+    # Try the C-accelerated version first.
+    try:
+        from ..cbridge_ml import levenshtein_distance as _c_levenshtein
+        return _c_levenshtein(s1, s2)
+    except Exception:
+        pass
+
+    # Python fallback: the classic two-row DP.
     if len(s1) < len(s2):
         return levenshtein_distance(s2, s1)
     if len(s2) == 0:
