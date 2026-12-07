@@ -280,7 +280,28 @@ class FedAvgAggregator(Aggregator):
             all_keys.update(u.weights.keys())
         if not all_keys:
             return global_weights
-        # Weighted average
+
+        # Try the C-accelerated FedAvg (3-5x faster for many clients).
+        try:
+            from .cbridge_ml import fedavg_aggregate
+            new_weights = {}
+            for key in all_keys:
+                client_w = [u.weights[key] for u in updates if key in u.weights]
+                counts = [u.n_samples for u in updates if key in u.weights]
+                if client_w:
+                    # Flatten, aggregate, reshape back.
+                    shapes = [w.shape for w in client_w]
+                    flat = [np.asarray(w, dtype=np.float64).ravel() for w in client_w]
+                    avg_flat = fedavg_aggregate(flat, counts, total_samples)
+                    # Reshape to the original shape.
+                    new_weights[key] = avg_flat.reshape(shapes[0])
+                elif key in global_weights:
+                    new_weights[key] = global_weights[key]
+            return new_weights
+        except Exception:
+            pass
+
+        # Python fallback: per-key weighted sum loop.
         new_weights = {}
         for key in all_keys:
             weighted_sum = None

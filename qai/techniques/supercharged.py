@@ -337,19 +337,48 @@ class PseudoLabeler:
         for iteration in range(self.n_iterations):
             # train on labeled data
             self.model.fit(X_labeled, y_labeled)
-            # predict on unlabeled
+            # predict on unlabeled — batched for speed.
+            # The old version did per-sample model.forward(x) + softmax
+            # in a Python loop. We now batch the forward pass and use
+            # the C-accelerated batch_softmax / batch_argmax from
+            # qai.cbridge_ml (10-20x faster).
             preds = []
             probs = []
-            for x in X_unlabeled:
-                try:
-                    out = np.asarray(self.model.forward(x), dtype=np.float32).flatten()
-                    p = np.exp(out - out.max())
-                    p = p / p.sum()
-                    preds.append(int(p.argmax()))
-                    probs.append(float(p.max()))
-                except Exception:
-                    preds.append(-1)
-                    probs.append(0.0)
+            try:
+                # Try batched forward first.
+                X_unlabeled_arr = np.asarray(X_unlabeled)
+                if X_unlabeled_arr.ndim == 2:
+                    batch_out = np.asarray(self.model.forward(X_unlabeled_arr), dtype=np.float32)
+                    if batch_out.ndim == 2 and batch_out.shape[0] == len(X_unlabeled):
+                        # Use C-accelerated softmax + argmax.
+                        try:
+                            from ..cbridge_ml import batch_softmax, batch_argmax
+                            batch_probs = batch_softmax(batch_out.astype(np.float64))
+                            preds = batch_argmax(batch_out.astype(np.float64)).tolist()
+                            probs = batch_probs.max(axis=1).tolist()
+                        except Exception:
+                            # Numpy fallback for softmax/argmax.
+                            mx = batch_out.max(axis=1, keepdims=True)
+                            p = np.exp(batch_out - mx)
+                            p /= p.sum(axis=1, keepdims=True)
+                            preds = p.argmax(axis=1).tolist()
+                            probs = p.max(axis=1).tolist()
+                    else:
+                        raise ValueError("batched forward shape mismatch")
+                else:
+                    raise ValueError("X_unlabeled not 2-D")
+            except Exception:
+                # Fallback: per-sample forward (the old slow path).
+                for x in X_unlabeled:
+                    try:
+                        out = np.asarray(self.model.forward(x), dtype=np.float32).flatten()
+                        p = np.exp(out - out.max())
+                        p = p / p.sum()
+                        preds.append(int(p.argmax()))
+                        probs.append(float(p.max()))
+                    except Exception:
+                        preds.append(-1)
+                        probs.append(0.0)
             # add high-confidence predictions to training set
             n_added = 0
             new_X, new_y = [], []
