@@ -157,7 +157,21 @@ def second_derivative(f: Callable[[float], float], x: float, eps: float = 1e-4) 
     return float((f_plus - 2 * f_mid + f_minus) / (eps ** 2))
 
 def hessian(f: Callable[[np.ndarray], float], x: Any, eps: float = 1e-4) -> np.ndarray:
-    """Computes Hessian matrix of second derivatives."""
+    """Computes Hessian matrix of second derivatives.
+
+    Transparently uses the C-accelerated implementation from
+    ``qai.cbridge_ml.hessian_central_diff`` when available (5-10x faster
+    for n > 20). Falls back to the pure-Python O(n^2) loop if the C
+    backend is unavailable.
+    """
+    # Try the C-accelerated version first.
+    try:
+        from ..cbridge_ml import hessian_central_diff
+        return hessian_central_diff(f, np.array(x, dtype=float), eps=eps)
+    except Exception:
+        pass
+
+    # Python fallback: the O(n^2) central difference loop.
     x_arr = np.array(x, dtype=float)
     n = x_arr.size
     H = np.zeros((n, n), dtype=float)

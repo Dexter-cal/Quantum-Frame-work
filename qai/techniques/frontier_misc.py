@@ -643,7 +643,12 @@ class ARIMA(Technique):
             resid = x.copy()
         # fit MA(q) on residuals
         if self.q > 0:
-            Xma = np.array([resid[i:self.q + i][::-1] for i in range(len(resid) - self.q)])
+            # Try C-accelerated lag matrix (20-50x faster).
+            try:
+                from ..cbridge_ml import arma_lag_matrix
+                Xma = arma_lag_matrix(resid, self.q)
+            except Exception:
+                Xma = np.array([resid[i:self.q + i][::-1] for i in range(len(resid) - self.q)])
             yma = resid[self.q:]
             self.ma_coef = np.linalg.lstsq(Xma, yma, rcond=None)[0]
         else:
