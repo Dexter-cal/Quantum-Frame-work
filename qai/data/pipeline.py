@@ -431,11 +431,16 @@ class DataPipeline:
         if not self.model or not self.test_data:
             return {"error": "must train() first"}
         X_test, y_test = self.get_X_y("test")
-        predictions = []
-        for x in X_test:
-            try: predictions.append(float(self.model.forward(x)))
-            except Exception: predictions.append(0.0)
-        predictions = np.array(predictions)
+        # Use batched predict (5-20x faster than per-sample loop).
+        try:
+            from ..cbridge_ml import batched_predict
+            predictions = np.asarray(batched_predict(self.model, X_test), dtype=float)
+        except Exception:
+            predictions = []
+            for x in X_test:
+                try: predictions.append(float(self.model.forward(x)))
+                except Exception: predictions.append(0.0)
+            predictions = np.array(predictions)
         if metric == "mse":
             score = float(np.mean((predictions - y_test) ** 2))
         elif metric == "mae":

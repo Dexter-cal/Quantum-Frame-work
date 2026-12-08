@@ -837,12 +837,19 @@ class Model:
     def evaluate(self, X, y, metrics=None) -> dict:
         """Evaluate model on test data."""
         y = np.asarray(y)
-        preds = []
         n = min(len(X), 500)
-        for i in range(n):
-            try: preds.append(self.predict(X[i]))
-            except Exception: preds.append(None)
-        preds = np.array([p if p is not None else -1 for p in preds])
+        # Use batched predict (5-20x faster than per-sample loop).
+        try:
+            from ..cbridge_ml import batched_predict
+            preds = batched_predict(self, X[:n])
+            preds = np.asarray(preds)
+        except Exception:
+            # Fallback: per-sample predict loop.
+            preds = []
+            for i in range(n):
+                try: preds.append(self.predict(X[i]))
+                except Exception: preds.append(None)
+            preds = np.array([p if p is not None else -1 for p in preds])
         y_eval = y[:n]
         if metrics is None:
             metrics = ["accuracy"] if y.dtype.kind in ("i","u") else ["mse","mae"]
