@@ -161,16 +161,34 @@ class ConfidenceCalibrator:
         else:
             brier = float(np.mean((probs - y) ** 2))
 
-        # Expected Calibration Error (10 bins)
+        # Expected Calibration Error (10 bins) — C-accelerated when available.
         n_bins = 10
-        bin_boundaries = np.linspace(0, 1, n_bins + 1)
-        ece = 0.0
-        for i in range(n_bins):
-            mask = (confidences >= bin_boundaries[i]) & (confidences < bin_boundaries[i + 1])
-            if mask.sum() > 0:
-                bin_acc = float(np.mean(preds[mask] == y[mask]))
-                bin_conf = float(np.mean(confidences[mask]))
-                ece += abs(bin_acc - bin_conf) * mask.sum() / len(y)
+        if probs.ndim > 1:
+            # Multi-class: use the C-accelerated ECE.
+            try:
+                from .cbridge_ml import ece_compute
+                ece = ece_compute(probs.astype(np.float64),
+                                  np.asarray(y, dtype=np.int32), n_bins)
+            except Exception:
+                # Python fallback.
+                bin_boundaries = np.linspace(0, 1, n_bins + 1)
+                ece = 0.0
+                for i in range(n_bins):
+                    mask = (confidences >= bin_boundaries[i]) & (confidences < bin_boundaries[i + 1])
+                    if mask.sum() > 0:
+                        bin_acc = float(np.mean(preds[mask] == y[mask]))
+                        bin_conf = float(np.mean(confidences[mask]))
+                        ece += abs(bin_acc - bin_conf) * mask.sum() / len(y)
+        else:
+            # Binary: use the Python loop (probs is 1-D).
+            bin_boundaries = np.linspace(0, 1, n_bins + 1)
+            ece = 0.0
+            for i in range(n_bins):
+                mask = (confidences >= bin_boundaries[i]) & (confidences < bin_boundaries[i + 1])
+                if mask.sum() > 0:
+                    bin_acc = float(np.mean(preds[mask] == y[mask]))
+                    bin_conf = float(np.mean(confidences[mask]))
+                    ece += abs(bin_acc - bin_conf) * mask.sum() / len(y)
 
         return {"brier": brier, "ece": ece}
 

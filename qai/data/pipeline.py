@@ -225,7 +225,38 @@ class DataPipeline:
         return [dict(zip(self.columns, row)) for row in self.data[:n]]
 
     def describe(self) -> Dict[str, Any]:
-        """Summary statistics."""
+        """Summary statistics.
+
+        Uses the C-accelerated ``table_clean_describe`` from
+        ``qai.cbridge_ml`` when available (20-100x faster for large
+        tables). Falls back to the per-cell Python loop otherwise.
+        """
+        # Try the C-accelerated version first.
+        try:
+            from ..cbridge_ml import table_clean_describe
+            n_cols = len(self.columns)
+            # Flatten the data into a list of cells.
+            cells = []
+            for row in self.data:
+                for i in range(n_cols):
+                    cells.append(row[i] if i < len(row) else "")
+            data, col_stats, col_types = table_clean_describe(cells, n_cols)
+            numeric_cols = {}
+            for i, col in enumerate(self.columns):
+                if col_types[i] < 2:  # continuous or binary
+                    numeric_cols[col] = {
+                        "count": int(np.sum(~np.isnan(data[:, i]))),
+                        "mean": float(col_stats[i, 0]),
+                        "std": float(col_stats[i, 1]),
+                        "min": float(col_stats[i, 2]),
+                        "max": float(col_stats[i, 3]),
+                    }
+            return {"shape": self.shape(), "columns": self.columns,
+                    "numeric_stats": numeric_cols}
+        except Exception:
+            pass
+
+        # Python fallback: per-cell try/except loop.
         numeric_cols = {}
         for i, col in enumerate(self.columns):
             values = []
