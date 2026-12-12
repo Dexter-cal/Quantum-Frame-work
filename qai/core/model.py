@@ -797,7 +797,35 @@ class Model:
         return min(score, 100)
 
     def predict_proba(self, x):
-        """Predict class probabilities."""
+        """Predict class probabilities for each sample.
+
+        Returns the probability of each class for each input sample.
+        Only available for classifiers (techniques that support
+        probability estimation). For regressors, raises NotImplementedError.
+
+        Args:
+            x: Input data. Can be:
+                - 1-D array (single sample, shape (n_features,))
+                - 2-D array (batch, shape (n_samples, n_features))
+                - list of arrays
+
+        Returns:
+            For 1-D input: 1-D array of shape (n_classes,) with class
+            probabilities summing to 1.0.
+            For 2-D input: 2-D array of shape (n_samples, n_classes).
+
+        Raises:
+            RuntimeError: if the model has not been trained yet.
+            NotImplementedError: if the technique does not support
+                probability estimation (e.g. SVM without probability=True,
+                or regressors).
+
+        Example:
+            >>> m = qai.build(technique='random_forest')
+            >>> m.train(X_train, y_train)
+            >>> probs = m.predict_proba(X_test[:5])
+            >>> # probs.shape == (5, n_classes)
+        """
         # Same trained-check as predict(): a model that has never been
         # trained has no probability distribution to return. Without
         # this guard, the call would fall through to the underlying
@@ -824,7 +852,21 @@ class Model:
         raise NotImplementedError(f"predict_proba() not available for '{self.technique_name}'")
 
     def predict_top_k(self, x, k: int = 3):
-        """Return top-k predictions with probabilities."""
+        """Return the top-k predictions with their probabilities.
+
+        Useful for ranking tasks and multi-label classification where
+        you want not just the top prediction but the top few.
+
+        Args:
+            x: Input data (same formats as predict()).
+            k: Number of top predictions to return (default 3).
+
+        Returns:
+            List of (class_label, probability) tuples, sorted by
+            probability descending. Length = min(k, n_classes).
+            If the technique doesn't support predict_proba, returns
+            [(single_prediction, 1.0)].
+        """
         try:
             proba = self.predict_proba(x)
             if hasattr(proba, "flatten"):
@@ -835,7 +877,36 @@ class Model:
             return [(self.predict(x), 1.0)]
 
     def evaluate(self, X, y, metrics=None) -> dict:
-        """Evaluate model on test data."""
+        """Evaluate model on test data.
+
+        Runs predict() on the test data and computes the requested
+        metrics. Uses batched predict (5-20x faster than per-sample).
+
+        Args:
+            X: Test inputs (n_samples, n_features) or list of arrays.
+            y: True labels/targets (n_samples,).
+                - For classification: integer class labels.
+                - For regression: float target values.
+            metrics: List of metric names to compute. If None, picks
+                defaults based on y's dtype:
+                - Classification (y is int): ["accuracy"]
+                - Regression (y is float): ["mse", "mae"]
+                Supported metrics:
+                - "accuracy": fraction of correct predictions (classification)
+                - "mse": mean squared error (regression)
+                - "mae": mean absolute error (regression)
+                - "r2": coefficient of determination (regression)
+
+        Returns:
+            Dict mapping metric names to scores, plus "n_samples".
+            Example: {"accuracy": 0.95, "n_samples": 100}
+
+        Example:
+            >>> m = qai.build(technique='random_forest')
+            >>> m.train(X_train, y_train)
+            >>> scores = m.evaluate(X_test, y_test, metrics=['accuracy'])
+            >>> print(scores['accuracy'])
+        """
         y = np.asarray(y)
         n = min(len(X), 500)
         # Use batched predict (5-20x faster than per-sample loop).
@@ -879,7 +950,30 @@ class Model:
             return f"<Model: {self.technique_name}>"
 
     def save(self, path: str, format: str = "qmodel"):
-        """Save model to file; returns the path written (or None on failure)."""
+        """Save model to file.
+
+        Args:
+            path: Output file path. The extension determines the format
+                if `format` is not specified:
+                - ".qmodel" (default): qai native format (pickle-based)
+                - ".gguf": GGUF format (for llama.cpp / Ollama / LM Studio)
+                - ".onnx": ONNX format (for cross-framework deployment)
+            format: Explicit format override. One of:
+                - "qmodel" (default): native qai format
+                - "gguf": GGUF container (real GGUF tooling can read it)
+                - "onnx": ONNX standard format
+                - "exl2": EXL2 format (for exllamav2; requires the
+                  exllamav2 library and an HF source directory)
+
+        Returns:
+            The path written (str), or None on failure.
+
+        Example:
+            >>> m = qai.build(technique='random_forest')
+            >>> m.train(X, y)
+            >>> m.save("my_model.qmodel")
+            >>> m.save("my_model.gguf", format="gguf")
+        """
         from .persistence import save_model
         if format == "gguf":
             from ..quantization import save_gguf
@@ -892,7 +986,29 @@ class Model:
 
     @classmethod
     def load(cls, path: str) -> "Model":
-        """Load model from file."""
+        """Load a saved model from file.
+
+        Automatically detects the format from the file extension:
+        - ".qmodel": qai native format (loaded via pickle)
+        - ".gguf": GGUF format (loaded via qai.conversion.import_model)
+        - ".onnx": ONNX format (loaded via onnxruntime)
+        - ".pt" / ".pth": PyTorch state dict
+
+        Args:
+            path: Path to the saved model file.
+
+        Returns:
+            A qai.Model instance ready for predict() / evaluate().
+
+        Raises:
+            FileNotFoundError: if the file doesn't exist.
+            ValueError: if the format is unrecognized or the file is
+                corrupted.
+
+        Example:
+            >>> m = qai.load_model("my_model.qmodel")
+            >>> preds = m.predict(X_test)
+        """
         from .persistence import load_model
         return load_model(path)
 

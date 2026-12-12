@@ -40,7 +40,32 @@ import numpy as np
 
 @dataclass
 class ClientUpdate:
-    """Weights + stats reported by a client after local training."""
+    """Weights + stats reported by a client after local training.
+
+    Each client trains locally on its private data, then sends a
+    ClientUpdate to the server. The server aggregates these updates
+    (e.g. via FedAvg) to produce the new global weights.
+
+    Attributes:
+        client_id: Unique identifier for the client (str).
+        weights: Dict mapping parameter name → numpy array. The keys
+            must match the global model's parameter names.
+        n_samples: Number of training samples the client used (int).
+            Used as the weight in FedAvg aggregation.
+        training_loss: Average loss the client achieved (float, optional).
+        training_acc: Average accuracy the client achieved (float, optional).
+        epochs: Number of local epochs the client trained (int, default 1).
+        latency_s: Wall-clock time the client spent training (float, seconds).
+        privacy_budget_spent: DP privacy budget consumed (float, optional).
+
+    Example:
+        >>> update = ClientUpdate(
+        ...     client_id="client_1",
+        ...     weights={"w": np.array([1.0, 2.0]), "b": np.array([0.5])},
+        ...     n_samples=100,
+        ...     training_loss=0.05,
+        ... )
+    """
     client_id: str
     weights: Dict[str, np.ndarray]
     n_samples: int
@@ -365,7 +390,40 @@ class WeightedAggregator(Aggregator):
 # ============================================================================
 
 class FederatedServer:
-    """Federated learning server."""
+    """Federated learning server.
+
+    Coordinates federated training across multiple clients. Each round:
+    1. Selects a subset of clients.
+    2. Sends global weights to each selected client.
+    3. Each client trains locally on its private data.
+    4. Clients send their weight updates back.
+    5. Server aggregates the updates (e.g. FedAvg) into new global weights.
+
+    Args:
+        model_template: A qai.Model (or any object with extractable
+            weights). Used as the initial global model. Each client
+            gets a deep copy of this template.
+        config: FederationConfig with training parameters:
+            - n_rounds (int): number of federated rounds (default 10)
+            - clients_per_round (int): how many clients participate
+              each round (default 5)
+            - client_epochs (int): local epochs per client (default 1)
+            - client_lr (float): local learning rate (default 0.01)
+            - strategy (str): 'fedavg', 'fedprox', 'fedsgd', 'scaffold'
+            - dp_enabled (bool): enable differential privacy
+            - dp_epsilon (float): DP privacy budget
+        aggregator: Custom aggregation strategy. If None, uses
+            FedAvgAggregator. Options: FedAvgAggregator,
+            FedProxAggregator, KrumAggregator, TrimmedMeanAggregator.
+
+    Example:
+        >>> model = qai.build(technique='regression')
+        >>> server = qai.FederatedServer(model_template=model,
+        ...                              config=qai.FederationConfig(n_rounds=5))
+        >>> server.register_client(client1)
+        >>> server.register_client(client2)
+        >>> server.run_round()
+    """
 
     def __init__(self, model_template: Any,
                  config: Optional[FederationConfig] = None,

@@ -29,8 +29,33 @@ import numpy as np
 class ConfidenceCalibrator:
     """Calibrate model prediction confidence.
 
+    Production models often produce poorly calibrated probabilities —
+    a model might say "90% confident" but only be right 70% of the time.
+    This calibrator fixes that by learning a mapping from raw model
+    probabilities to calibrated probabilities using a held-out
+    calibration set.
+
+    Two methods:
+    - **Platt scaling** (method="platt"): fits a logistic regression
+      on the raw probabilities. Works well when the miscalibration is
+      monotonic. Fast (one parameter to learn).
+    - **Isotonic regression** (method="isotonic"): fits a non-parametric
+      monotonic mapping. More flexible than Platt, but needs more
+      calibration data (~1000+ samples). Default.
+
     Args:
-        method: "platt" (logistic regression) or "isotonic" (isotonic regression).
+        method: (str) Calibration method:
+            - "platt": logistic regression (1 parameter, good for
+              small calibration sets)
+            - "isotonic": isotonic regression (non-parametric, needs
+              more data but more flexible). Default.
+
+    Example:
+        >>> cal = qai.ConfidenceCalibrator(method='isotonic')
+        >>> cal.fit(model, X_cal, y_cal)  # use a SEPARATE calibration set
+        >>> probs = cal.predict_proba(model, X_test)
+        >>> scores = cal.score(model, X_test, y_test)
+        >>> print(f"Brier: {scores['brier']:.4f}, ECE: {scores['ece']:.4f}")
     """
     def __init__(self, method: str = "isotonic"):
         if method not in ("platt", "isotonic"):

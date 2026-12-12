@@ -117,7 +117,26 @@ class LabelEncoder:
 
 
 class SimpleImputer:
-    """Imputes missing values (np.nan) with column mean or median strategies."""
+    """Imputes missing values (np.nan) with column mean or median.
+
+    For each column, computes the fill value (mean or median of non-NaN
+    entries) during fit(), then transform() replaces NaN with that value.
+
+    Args:
+        strategy: (str) Imputation strategy:
+            - "mean": replace NaN with the column mean (default)
+            - "median": replace NaN with the column median
+            (More robust to outliers than mean.)
+
+    Attributes (after fit):
+        fill_values_: (n_features,) array — per-column fill value.
+
+    Example:
+        >>> imputer = qai.SimpleImputer(strategy='median')
+        >>> imputer.fit(X_train)
+        >>> X_train_clean = imputer.transform(X_train)
+        >>> X_test_clean = imputer.transform(X_test)
+    """
     def __init__(self, strategy="mean"):
         if strategy not in ("mean", "median"):
             raise ValueError("[WHAT] Invalid imputer strategy\n[WHY] Strategy must be 'mean' or 'median'\n[FIX] Pass strategy='mean' or strategy='median'")
@@ -234,7 +253,23 @@ class Normalizer:
 
 
 class OneHotEncoder:
-    """Encodes categorical integer features as a one-hot numeric array."""
+    """Encodes categorical integer features as a one-hot numeric array.
+
+    Each unique value in a categorical column becomes a new binary
+    column. For example, a 'color' column with values ['red', 'green',
+    'blue'] becomes three columns: 'color_red', 'color_green',
+    'color_blue', each 0 or 1.
+
+    Args:
+        sparse_output: (bool, default False) If True, returns a sparse
+            matrix (memory-efficient for high-cardinality features).
+            If False, returns a dense numpy array.
+
+    Example:
+        >>> enc = qai.OneHotEncoder()
+        >>> X_encoded = enc.fit_transform([['cat'], ['dog'], ['cat']])
+        >>> # X_encoded.shape == (3, 2)  — 2 unique values
+    """
     def __init__(self, sparse_output=False):
         from sklearn.preprocessing import OneHotEncoder as SKOHE
         self.model = SKOHE(sparse_output=sparse_output)
