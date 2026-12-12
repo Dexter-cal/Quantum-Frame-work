@@ -145,6 +145,17 @@ class DriftDetector:
 
         methods_to_run = ["ks", "psi", "kl"] if self.method == "ensemble" else [self.method]
 
+        # If PSI is one of the methods, compute ALL features' PSI in one
+        # C-accelerated batch call (2-4x faster for high-dimensional data).
+        psi_scores_all = None
+        if "psi" in methods_to_run:
+            try:
+                from .cbridge_ml import psi_batch
+                psi_scores_all = psi_batch(self.baseline, new,
+                                           n_bins=self.n_bins)
+            except Exception:
+                pass  # fall back to per-feature _psi()
+
         for feat_idx in range(n_features):
             base_col = self.baseline[:, feat_idx]
             new_col = new[:, feat_idx]
@@ -159,7 +170,10 @@ class DriftDetector:
                     if p_value < self.threshold["ks"]:
                         feature_scores["drifted"] = True
                 elif m == "psi":
-                    score = self._psi(base_col, new_col)
+                    if psi_scores_all is not None:
+                        score = float(psi_scores_all[feat_idx])
+                    else:
+                        score = self._psi(base_col, new_col)
                     feature_scores["psi_score"] = score
                     feature_scores["psi_threshold"] = self.threshold["psi"]
                     if score > self.threshold["psi"]:
