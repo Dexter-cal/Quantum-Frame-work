@@ -13,12 +13,36 @@ from typing import Tuple, Optional, Any, Callable, List, Dict, Union
 class StandardScaler:
     """Scales features by removing the mean and scaling to unit variance.
 
+    For each feature column, computes mean and std during fit(), then
+    transform() subtracts the mean and divides by std:
+
+        X_scaled = (X - mean) / std
+
+    This puts each feature on approximately the same scale (mean=0,
+    std=1), which is important for gradient-based models (neural nets,
+    SVMs) and distance-based models (KNN, KMeans).
+
     NaN handling: by default, raises ``ValueError`` if any NaN is present
     in the fit input. This matches scikit-learn's behavior — a single NaN
     in a column would otherwise make ``np.mean`` return NaN for that
     column, and then ``transform`` would silently propagate NaN to every
     value in the column (even the non-NaN ones). Pass ``allow_nan=True``
     to use ``np.nanmean`` / ``np.nanstd`` instead, which ignores NaN.
+
+    Args:
+        allow_nan: (bool, default False) If True, NaN values in the fit
+            data are ignored (using nanmean/nanstd). If False, raises
+            ValueError when NaN is present.
+
+    Attributes (after fit):
+        mean_: (n_features,) array — per-feature mean.
+        scale_: (n_features,) array — per-feature std.
+
+    Example:
+        >>> scaler = qai.StandardScaler()
+        >>> scaler.fit(X_train)
+        >>> X_train_scaled = scaler.transform(X_train)
+        >>> X_test_scaled = scaler.transform(X_test)
     """
     def __init__(self, allow_nan: bool = False):
         self.mean_ = None

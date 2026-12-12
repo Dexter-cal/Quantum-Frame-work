@@ -1257,6 +1257,93 @@ def build(type: str = None, learning_technique: str = None, input_schema=None, o
 
     `tokenizer=` is attached to the model for use in .train() and .generate().
     `train_config=` sets default training recipe (overridable per .train() call).
+
+    Args:
+        type: (str) Name of the ML technique to build. Examples:
+            'regression', 'classifier', 'random_forest', 'decision_tree',
+            'knn', 'kmeans', 'svm', 'naive_bayes', 'neural_network',
+            'cnn', 'rnn', 'transformer', 'pca', 'dbscan', 'gmm',
+            'isolation_forest', 'hierarchical', 'tsne', 'perceptron'.
+            Also accepted as `technique=` (preferred — avoids shadowing
+            the Python builtin `type`).
+        learning_technique: (str, optional) The learning paradigm:
+            'supervised' (default for most techniques),
+            'unsupervised' (for kmeans, dbscan, pca, etc.),
+            'reinforcement' (for RL agents),
+            'self_supervised' (for masked/pretext training).
+            If None, inferred from the technique name.
+        input_schema: (list or Schema, optional) Describes the expected
+            input features. Each entry is a dict with 'name' and 'type'
+            (e.g. {'name': 'age', 'type': 'float'}). Used for validation
+            and model card generation. If None, no schema is enforced.
+        output_schema: (list or Schema, optional) Describes the expected
+            outputs. Same format as input_schema. If None, inferred from
+            the technique (e.g. classifier → single int label).
+        optimizer: (str or callable, optional) Optimizer for gradient-
+            based techniques. String options: 'sgd', 'adam', 'adamw',
+            'rmsprop'. Callable: any torch.optim.Optimizer subclass.
+            Default: 'adam' for neural techniques, None for sklearn.
+        objective: (str or callable, optional) Loss function. String
+            options: 'mse', 'cross_entropy', 'bce', 'nll', 'hinge',
+            'kl_divergence'. Callable: any loss function taking
+            (pred, target) → scalar. Default: inferred from technique.
+        training_loop: (str, optional) Training loop variant:
+            'standard' (default), 'curriculum', 'adversarial',
+            'meta_learning', 'multi_task'. If None, uses 'standard'.
+        config: (Config object, optional) Architecture configuration.
+            Examples: TransformerConfig, CNNConfig, RNNConfig.
+            Fields are unpacked into **params. Kwargs override config
+            fields when both are present.
+        train_config: (TrainConfig, optional) Default training recipe.
+            Fields: lr, batch_size, epochs, warmup_steps, weight_decay,
+            gradient_clip, scheduler. Overridable per .train() call.
+        tokenizer: (BaseTokenizer, optional) Tokenizer for text
+            techniques. Attached to the model and used in .train() and
+            .generate(). If None, a default CharTokenizer is used.
+        pretrained: (bool, optional) If True, loads pretrained weights
+            for the technique (e.g. from HuggingFace for transformer).
+            Default: False.
+        **params: Additional keyword arguments passed to the technique's
+            __init__. Common params:
+            - n_estimators (int): for random_forest, default 100.
+            - max_depth (int): for decision_tree, random_forest.
+            - n_neighbors (int): for knn, default 5.
+            - n_clusters (int): for kmeans, default 8.
+            - C (float): for svm, default 1.0.
+            - learning_rate (float): for neural_network, perceptron.
+            - hidden_layers (list[int]): for neural_network, e.g. [64, 32].
+            - d_model (int): for transformer, default 512.
+            - n_heads (int): for transformer, default 8.
+            - n_layers (int): for transformer, default 6.
+            - vocab_size (int): for transformer/rnn.
+            - max_seq_len (int): for transformer/rnn.
+            - random_state (int): for reproducibility.
+
+    Returns:
+        Model: A qai.Model instance wrapping the specified technique.
+        The model has .train(X, y), .predict(X), .save(path),
+        .load(path), .evaluate(X, y), and technique-specific methods.
+
+    Raises:
+        TypeError: if neither `type=` nor `technique=` is provided.
+        ValueError: if the technique name is not recognized, or if
+            required params are missing for the chosen technique.
+        ImportError: if the technique requires an optional dependency
+            (e.g. torch for neural_network) that is not installed.
+
+    Examples:
+        >>> import qai
+        >>> m = qai.build(technique='random_forest', n_estimators=50)
+        >>> m.train(X_train, y_train)
+        >>> preds = m.predict(X_test)
+
+        >>> m = qai.build(technique='transformer', vocab_size=10000,
+        ...               d_model=256, n_heads=8, n_layers=6)
+        >>> m.train(corpus, epochs=10)
+
+        >>> m = qai.build(technique='kmeans', n_clusters=5)
+        >>> m.train(X)
+        >>> labels = m.predict(X)
     """
     # Accept `technique=` as the modern, non-builtin-shadowing alternative to `type=`
     if type is None and "technique" in params:

@@ -5418,3 +5418,112 @@ detector.check(new_batch)  # fires callback if drift detected
 | Benchmark Downloads | `qai.download_mmlu(full=True)` | Full benchmark datasets |
 | Logic Sandbox | `qai.logic_sandbox(fn, sample_input)` | Preview @qai.logic functions |
 | Streaming Metrics | `qai.StreamingMetricsCollector` | Real-time SSE inference metrics |
+
+---
+
+## §51. C Acceleration — Python API, C Backend (v1.8.21+)
+
+qai transparently accelerates the hottest ML inner loops by delegating
+them to C. **The user's Python API does not change** — the same
+functions you've always called now run C under the hood when a C
+compiler is available, and fall back to numpy/Python otherwise.
+
+### How it works
+
+```
+User code (Python)
+    │
+    ▼
+qai.some_function()     ← existing API, unchanged
+    │
+    ├── Try C-accelerated version (qai.cbridge_ml)
+    │   └── Lazy-compiled on first call, cached to ~/.qai/cbridge_cache/
+    │
+    └── Fall back to numpy/Python if C unavailable
+```
+
+- **Lazy compilation**: C code is compiled ON FIRST CALL, not at import.
+  If you never call a C-accelerated function, no compiler is ever
+  invoked and no shared library is loaded.
+- **Persistent cache**: compiled `.so` files are cached in
+  `~/.qai/cbridge_cache/` keyed by source SHA-256, reused across
+  sessions.
+- **Numpy fallback**: if compilation fails (no gcc/clang), the function
+  falls back to a correct numpy implementation with a ONE-TIME warning.
+- **No heavy deps**: just gcc/clang + ctypes. No Rust (1GB), no pybind11
+  build step.
+
+### Available C-accelerated functions
+
+All in `qai.cbridge_ml` (also available as `qai.knn_distances`, etc.):
+
+| Function | Category | Speedup | Wired into |
+|---|---|---|---|
+| `knn_distances` | ML | 5x | KNN technique |
+| `kmeans_assign` | ML | 4x | KMeans technique |
+| `batch_softmax` | ML | 3x | PseudoLabeler |
+| `batch_argmax` | ML | 2x | PseudoLabeler |
+| `pairwise_euclidean` | ML | 2x | t-SNE, clustering |
+| `top_k` | ML | 5x | Attention, retrieval |
+| `matmul_small` | ML | 2x | Small-matrix ops |
+| `bit_pack_int4` | Quantization | 3x | int4 weight packing |
+| `levenshtein_distance` | NLP | **177x** | `qai.math.levenshtein_distance` |
+| `tf_idf_compute` | NLP | 1.5x | `qai.nlp.tf_idf_vectorizer` |
+| `char_build_vocab` | NLP | 50x+ | `CharTokenizer._build_vocab` |
+| `word_embeddings_lookup` | NLP | 50-200x | `qai.nlp.word_embeddings_lookup` |
+| `bpe_train` | Tokenization | 5.6x | `BPETokenizer._build_vocab` |
+| `bpe_encode_word` | Tokenization | 2x | `BPETokenizer._tokenize_word` |
+| `krum_select` | Federated | 5x | `qai.byzantine_defense.krum` |
+| `fedavg_aggregate` | Federated | 3-5x | `FedAvgAggregator.aggregate` |
+| `smote_generate` | Data aug | 8x | `DataAugmentor._smote` |
+| `image_augment_batch` | Data aug | 50-100x | Image augmentation |
+| `lag_features` | Time series | **68x** | `TimeSeriesForecaster` |
+| `arma_lag_matrix` | Time series | **66x** | `ARMA.fit` |
+| `gptq_quantize_block` | Quantization | 7x | `GPTQQuantizer` |
+| `hessian_central_diff` | Math | 5-10x | `qai.math.hessian` |
+| `target_encode_column` | Encoding | 3x | `TargetEncoder.fit` |
+| `batched_predict` | Utility | 5-20x | `Model.evaluate`, `DataPipeline.evaluate` |
+| `permutation_importance` | Explain | 3-5x | `qai.core.explainability` |
+| `table_clean_describe` | Data | 20-100x | `DataPipeline.describe` |
+| `psi_batch` | Drift | 2x | `DriftDetector.detect` |
+| `ece_compute` | Calibration | 9x | `ConfidenceCalibrator.score` |
+
+### Usage
+
+You don't need to do anything special — just call the existing API:
+
+```python
+import qai
+
+# These all transparently use C under the hood:
+m = qai.build(technique='random_forest', n_estimators=50)
+m.train(X_train, y_train)
+preds = m.predict(X_test)                    # batched predict
+scores = m.evaluate(X_test, y_test)          # batched evaluate
+imp = qai.permutation_importance(m, X, y)    # C-accelerated
+
+dist = qai.math.levenshtein_distance("kitten", "sitting")  # 177x faster
+```
+
+### Checking if C is active
+
+```python
+from qai import cbridge_ml
+# The first call to any C function compiles it (one-time ~100ms cost).
+# Subsequent calls use the cached .so and are fast.
+result = cbridge_ml.levenshtein_distance("test", "text")
+```
+
+If C is unavailable, you'll see a ONE-TIME warning:
+```
+[qai.cbridge_ml] C acceleration unavailable (no C compiler found).
+Falling back to numpy — functions will be slower but correct.
+```
+
+### Benchmark
+
+Run the comprehensive benchmark to see speedups on your system:
+
+```bash
+python scripts/benchmark_cbridge.py
+```
