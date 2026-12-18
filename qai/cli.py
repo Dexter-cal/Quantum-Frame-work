@@ -13,10 +13,39 @@ import numpy as np
 
 
 def _load_exported_model_metadata(path):
-    """Reads a .qmodel-equivalent JSON export (Section 68's real, if
-    simplified, export format used throughout this build) WITHOUT
-    reconstructing a full trained Model -- just enough for `list`/`info`
-    to report on it, matching Section 101's design intent."""
+    """Read metadata from a model file for `list`/`info`.
+
+    Supports the JSON export written by ``Model.export``, zipped ``.qmodel``
+    bundles written by ``save_bundle``, and pickle-based ``.qmodel`` files
+    written by ``Model.save``.
+    """
+    import zipfile
+
+    if zipfile.is_zipfile(path):
+        with zipfile.ZipFile(path) as zf:
+            if "model.json" in zf.namelist():
+                return json.loads(zf.read("model.json"))
+            raise ValueError(f"Bundle has no model.json: {path}")
+
+    with open(path, "rb") as f:
+        start = f.read(1)
+
+    if start == b"\x80":
+        # Pickle-based .qmodel written by Model.save(); Model.load applies the
+        # pickle-safety scan before unpickling.
+        import qai
+
+        model = qai.Model.load(path)
+        technique = getattr(model, "technique", None)
+        meta = {
+            "technique": getattr(model, "technique_name", "?"),
+            "params": getattr(technique, "params", {}),
+        }
+        if technique is not None and getattr(technique, "w", None) is not None:
+            meta["w"] = np.asarray(technique.w).tolist()
+            meta["b"] = getattr(technique, "b", None)
+        return meta
+
     with open(path) as f:
         return json.load(f)
 
@@ -30,8 +59,8 @@ def cmd_models_list(args):
             try:
                 meta = _load_exported_model_metadata(full_path)
                 found.append((fname, meta.get("technique", "?"), os.path.getsize(full_path)))
-            except (json.JSONDecodeError, KeyError):
-                continue  # not a real qai export, skip silently -- matches real tools ignoring unrelated files
+            except Exception:
+                continue  # not a real qai model, skip silently -- matches real tools ignoring unrelated files
 
     if not found:
         print(f"No qai models found in {directory}")
